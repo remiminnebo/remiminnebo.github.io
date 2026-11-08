@@ -40,7 +40,6 @@
   --u: 8px;
   --gutter: clamp(16px, 3vw, 48px);
   --console-w: 1040px;
-  --machine-h: clamp(300px, calc(100svh - 304px), 760px);
   --line: 26px; /* the printer's line pitch; the green bars are two lines deep */
 
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
@@ -248,13 +247,18 @@ a {
 
 /* ---- The room ----------------------------------------------------------------------------------- */
 
+/* The room is exactly one screen: nameplate, machine, console. Nothing the visitor needs is ever
+   below the fold; the answer prints upward over the machine instead of down the page. */
 .room {
+  height: calc(100svh - 45px);
+  min-height: 560px;
   display: flex;
   flex-direction: column;
   align-items: center;
 }
 
 .nameplate {
+  flex: none;
   margin-top: calc(var(--u) * 3);
   text-align: center;
   display: grid;
@@ -277,11 +281,18 @@ a {
   margin-right: -0.24em;
 }
 
-/* The machine: full width of the room; the canvas is paper-white everywhere but the machine. */
-.machine {
+/* The stage takes whatever height the room has left; the machine fills it, paper-white everywhere
+   but the machine itself. */
+.stage {
   position: relative;
+  flex: 1 1 auto;
   width: 100%;
-  height: var(--machine-h);
+  min-height: 220px;
+}
+
+.machine {
+  position: absolute;
+  inset: 0;
   --tx: 0;
   --ty: 0;
 }
@@ -323,9 +334,25 @@ a {
 
 .console {
   position: relative;
+  z-index: 4;
+  flex: none;
   width: min(100% - 2 * var(--gutter), var(--console-w));
+  margin-bottom: calc(var(--u) * 2.5);
   background: var(--paper);
   border: 1px solid var(--ink);
+}
+
+/* The printer's slot along the console's top edge: where the paper comes out. */
+.console::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: -2px;
+  width: min(724px, 100% - 24px);
+  height: 3px;
+  border-radius: 2px;
+  background: var(--ink);
+  transform: translateX(-50%);
 }
 
 .prompt {
@@ -579,16 +606,37 @@ a {
   color: var(--ink-2);
 }
 
-/* ---- The printout ------------------------------------------------------------------------------- */
+/* ---- The printout: sheets rise out of the slot, over the machine ------------------------------- */
 
 .tray {
-  width: min(100% - 2 * var(--gutter), 760px);
-  scroll-margin-top: calc(var(--u) * 3);
+  position: absolute;
+  z-index: 3;
+  left: 50%;
+  bottom: 0;
+  width: min(700px, 100% - 32px);
+  max-height: calc(100% - 8px);
+  display: grid;
+  align-items: end;
+  transform: translateX(-50%);
+  pointer-events: none;
+  /* nothing shows below the slot, so a sheet rising from under it seems to come out of the console */
+  clip-path: inset(-100vh -60px 0 -60px);
 }
 
 .printout {
-  margin-top: calc(var(--u) * 4);
-  animation: feed 1.1s var(--ease-out) both;
+  grid-area: 1 / 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  max-height: 100%;
+  pointer-events: auto;
+  filter: drop-shadow(0 10px 24px rgb(19 48 44 / 0.14));
+  animation: rise 0.75s var(--ease-out) both;
+}
+
+.printout[data-leaving='true'] {
+  pointer-events: none;
+  animation: tear 0.48s cubic-bezier(0.5, 0, 0.75, 0) forwards;
 }
 
 /* Continuous stationery: tractor holes down both margins, perforations inside them, and green bars
@@ -596,39 +644,39 @@ a {
 .paper {
   --holes: 28px;
   position: relative;
-  padding: var(--line) calc(var(--holes) + 22px) calc(var(--line) * 1.5);
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  padding: calc(var(--line) * 0.5) calc(var(--holes) + 22px) var(--line);
   border: 1px solid var(--ink);
   border-top: 1px dashed var(--ink-2);
+  border-bottom: 0;
   background:
     radial-gradient(circle at 14px 13px, transparent 4px, var(--ink) 4px 5px, transparent 5.5px) left top / var(--holes) var(--line) repeat-y,
     radial-gradient(circle at 14px 13px, transparent 4px, var(--ink) 4px 5px, transparent 5.5px) right top / var(--holes) var(--line) repeat-y,
     linear-gradient(to bottom, var(--ink-2) 50%, transparent 0) var(--holes) 0 / 1px 6px repeat-y,
     linear-gradient(to bottom, var(--ink-2) 50%, transparent 0) calc(100% - var(--holes)) 0 / 1px 6px repeat-y,
     repeating-linear-gradient(to bottom, var(--paper) 0 calc(var(--line) * 2), var(--bar) calc(var(--line) * 2) calc(var(--line) * 4));
+  background-attachment: local;
   font-family: var(--dots);
   font-weight: 800;
 }
 
-/* The torn top edge where the sheet left the machine */
-.paper::before {
-  content: '';
-  position: absolute;
-  left: -1px;
-  right: -1px;
-  top: -6px;
-  height: 7px;
-  background: var(--paper);
-  border-left: 1px solid var(--ink);
-  border-right: 1px solid var(--ink);
-  -webkit-mask: linear-gradient(-45deg, transparent 3px, #000 3.5px) 0 0 / 8px 7px repeat-x;
-  mask: linear-gradient(-45deg, transparent 3px, #000 3.5px) 0 0 / 8px 7px repeat-x;
+.paper:focus {
+  outline: none;
+}
+
+.paper-head > span {
+  white-space: nowrap;
 }
 
 .paper-head {
   display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 0 calc(var(--u) * 2);
+  align-items: center;
+  gap: 0 calc(var(--u) * 2.5);
+  min-height: var(--line);
   font-size: 14px;
   line-height: var(--line);
   text-transform: uppercase;
@@ -636,15 +684,31 @@ a {
   color: var(--ink-2);
 }
 
+.tear {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  margin-left: auto;
+  margin-right: -6px;
+  color: var(--ink);
+  transition: background-color 0.2s ease, transform 0.2s var(--ease-out);
+}
+
+.tear:hover {
+  background: var(--soft);
+  transform: rotate(90deg);
+}
+
 .paper-question {
-  margin-top: var(--line);
+  margin-top: calc(var(--line) * 0.5);
   font-size: 17px;
   line-height: var(--line);
   color: var(--ink-2);
 }
 
 .paper-answer {
-  margin-top: var(--line);
+  margin-top: calc(var(--line) * 0.5);
   font-size: 22px;
   line-height: var(--line);
   letter-spacing: 0.01em;
@@ -668,27 +732,19 @@ a {
   animation: blink 0.8s steps(2) infinite;
 }
 
-.paper-end {
-  margin-top: var(--line);
-  font-size: 13px;
-  line-height: var(--line);
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--ink-2);
-}
-
-.printout-keys,
-.printout-share {
-  display: grid;
+.printout-keys {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
   gap: 1px;
   background: var(--ink);
   border: 1px solid var(--ink);
-  border-top: 0;
+  border-bottom: 0;
+  animation: fade 0.5s var(--ease-out) both;
 }
 
-.printout-keys {
-  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
-  animation: fade 0.5s var(--ease-out) both;
+.printout-keys button {
+  flex: 1 1 30%;
 }
 
 .printout-keys button,
@@ -710,7 +766,14 @@ a {
 }
 
 .printout-share {
+  display: grid;
   grid-template-columns: 1fr auto;
+  gap: 1px;
+  margin-top: var(--line);
+  background: var(--ink);
+  border: 1px solid var(--ink);
+  font-family: var(--face);
+  font-weight: 400;
 }
 
 .printout-share input {
@@ -1077,7 +1140,6 @@ a {
 
 @media (max-width: 760px) {
   :root {
-    --machine-h: clamp(240px, 76vw, 420px);
     --line: 24px;
   }
 
@@ -1152,6 +1214,10 @@ a {
     grid-column: 1 / -1;
   }
 
+  .tray {
+    width: calc(100% - 20px);
+  }
+
   .paper {
     --holes: 20px;
     padding-inline: calc(var(--holes) + 14px);
@@ -1159,6 +1225,14 @@ a {
 
   .paper-head {
     font-size: 12px;
+  }
+
+  .paper-time {
+    display: none;
+  }
+
+  .printout-keys button {
+    flex-basis: 30%;
   }
 
   .paper-question {
@@ -1173,18 +1247,27 @@ a {
     flex-direction: column;
     gap: 6px;
   }
+
+  .console {
+    margin-bottom: calc(var(--u) * 1.5);
+  }
 }
 
 /* ---- Motion ------------------------------------------------------------------------------------- */
 
-@keyframes feed {
+@keyframes rise {
   from {
-    clip-path: inset(0 0 100% 0);
-    transform: translateY(-18px);
+    transform: translateY(100%);
   }
   to {
-    clip-path: inset(0 0 -20px 0);
     transform: none;
+  }
+}
+
+@keyframes tear {
+  to {
+    transform: translateY(-56px) rotate(-1.4deg);
+    opacity: 0;
   }
 }
 

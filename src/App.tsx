@@ -15,7 +15,7 @@ import { updateMetaTags } from './lib/meta.ts';
 import { nextPerformanceNumber, useHistory, type HistoryItem } from './hooks/useHistory.ts';
 import { Strip } from './components/Strip.tsx';
 import { Machine, type MachinePhase } from './components/Machine.tsx';
-import { Printout } from './components/Printout.tsx';
+import { Printout, type Sheet } from './components/Printout.tsx';
 import { PromptBox } from './components/PromptBox.tsx';
 import { Programme } from './components/Programme.tsx';
 import { BoxOffice } from './components/BoxOffice.tsx';
@@ -28,6 +28,8 @@ import { SnakeGame } from './components/SnakeGame.tsx';
  * scan to cross the cabinet and the spirit to rise in the window.
  */
 const THINK_MIN_MS = 1700;
+/** How long a torn-off sheet takes to lift away. */
+const TEAR_MS = 480;
 
 const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const wait = (ms: number) => new Promise<void>((resolve) => window.setTimeout(resolve, ms));
@@ -46,6 +48,8 @@ function App() {
   const [answerNo, setAnswerNo] = useState<number | null>(null);
   const [failed, setFailed] = useState(false);
   const [phase, setPhase] = useState<MachinePhase>('idle');
+  const [paperOpen, setPaperOpen] = useState(false);
+  const [torn, setTorn] = useState<(Sheet & { id: number }) | null>(null);
   const [tone, setTone] = useState<Tone>(initialTone);
   const [length, setLength] = useState<LengthPref>('auto');
   const [challenge, setChallenge] = useState<Challenge | null>(null);
@@ -57,11 +61,33 @@ function App() {
   const shareIdRef = useRef<string | null>(null);
   const noticeTimer = useRef(0);
   const archiveButton = useRef<HTMLButtonElement>(null);
-  const printoutRef = useRef<HTMLDivElement>(null);
   const history = useHistory();
 
   const busy = phase === 'thinking' || phase === 'streaming';
   const program = PROGRAMS[tone];
+  const sheetVisible = paperOpen && !!answer && (phase === 'streaming' || phase === 'done');
+  const sheet: Sheet = { no: answerNo, program: PROGRAMS[answerTone], question, answer, failed };
+
+  /** Tear the current sheet off: it lifts away while the machine carries on. */
+  const tearOff = () => {
+    if (!sheetVisible) return;
+    if (!reducedMotion()) {
+      const id = Date.now();
+      setTorn({ ...sheet, id });
+      window.setTimeout(() => setTorn((t) => (t && t.id === id ? null : t)), TEAR_MS);
+    }
+    setPaperOpen(false);
+  };
+
+  // Esc tears the sheet off (the archive handles its own Esc).
+  useEffect(() => {
+    if (!sheetVisible || historyOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') tearOff();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
 
   // A shared answer from ?share=<uuid> prints on arrival.
   useEffect(() => {
@@ -74,6 +100,7 @@ function App() {
         setAnswer(data.answer);
         setAnswerNo(null);
         setPhase('done');
+        setPaperOpen(true);
         shareIdRef.current = shareId;
         updateMetaTags(data.question, data.answer, shareId);
         window.history.replaceState({}, document.title, window.location.pathname);
@@ -82,17 +109,6 @@ function App() {
         // a broken share link just opens the idle machine
       });
   }, []);
-
-  // When the printer starts, bring the paper into view.
-  useEffect(() => {
-    if (phase !== 'streaming') return;
-    const el = printoutRef.current;
-    if (!el) return;
-    const rect = el.getBoundingClientRect();
-    if (rect.top > window.innerHeight - 160) {
-      el.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'start' });
-    }
-  }, [phase]);
 
   const notify = (text: string) => {
     window.clearTimeout(noticeTimer.current);
@@ -130,12 +146,14 @@ function App() {
       return;
     }
 
+    tearOff();
     setQuestion(message);
     setInput('');
     setAnswer('');
     setFailed(false);
     setAnswerTone(tone);
     setPhase('thinking');
+    setPaperOpen(true);
     shareIdRef.current = null;
 
     // Text that streams in before the minimum think has passed waits for it.
@@ -191,6 +209,7 @@ function App() {
   }, []);
 
   const selectFromHistory = (item: HistoryItem) => {
+    tearOff();
     setQuestion(item.question);
     setAnswer(item.answer);
     setAnswerNo(item.no ?? null);
@@ -200,6 +219,7 @@ function App() {
       setAnswerTone(item.tone);
     }
     setPhase('done');
+    setPaperOpen(true);
     shareIdRef.current = null;
     updateMetaTags(item.question, item.answer);
   };
@@ -218,7 +238,7 @@ function App() {
       <Strip
         ref={archiveButton}
         program={program}
-        status={busy ? 'working' : phase === 'done' ? 'printed' : 'ready'}
+        status={busy ? 'working' : sheetVisible ? 'printed' : 'ready'}
         count={history.items.length}
         historyOpen={historyOpen}
         onHistory={() => (historyOpen ? closeHistory() : setHistoryOpen(true))}
@@ -230,7 +250,41 @@ function App() {
           <p>Oracle machine · Model V · Five programs</p>
         </header>
 
-        <Machine phase={phase} tone={tone} input={input} answer={answer} pulse={pulse} no={answerNo} />
+        <div className="stage">
+          <Machine
+            phase={sheetVisible || busy ? phase : 'idle'}
+            tone={tone}
+            input={input}
+            answer={answer}
+            pulse={pulse}
+            no={answerNo}
+          />
+
+          {/* The printer's tray: sheets rise out of the console's slot, over the machine. */}
+          <div className="tray">
+            {torn && <Printout key={torn.id} {...torn} streaming={false} leaving />}
+            {sheetVisible && (
+              <Printout
+                key={`${question}|${answerNo ?? 'live'}`}
+                {...sheet}
+                streaming={phase === 'streaming'}
+                onCopy={() => copyText(answer)}
+                onVote={async (vote) => {
+                  notify(vote === 'up' ? 'Noted. The machine hums.' : 'Noted. The machine will recalibrate.');
+                  const id = await ensureShareId();
+                  if (id) sendFeedback(id, vote);
+                }}
+                onShare={async () => {
+                  const id = await ensureShareId();
+                  return id ? `https://minnebo-ai.vercel.app/api/redirect?share=${id}` : null;
+                }}
+                onRerun={() => handleSend(question)}
+                onTear={tearOff}
+                onNotice={notify}
+              />
+            )}
+          </div>
+        </div>
 
         <section className="console" aria-label="Ask a question">
           <PromptBox
@@ -252,32 +306,6 @@ function App() {
           )}
           <Programme tone={tone} length={length} onTone={setTone} onLength={setLength} />
         </section>
-
-        <div className="tray" ref={printoutRef}>
-          {answer && (phase === 'streaming' || phase === 'done') && (
-            <Printout
-              key={`${question}|${answerNo ?? 'shared'}`}
-              no={answerNo}
-              program={PROGRAMS[answerTone]}
-              question={question}
-              answer={answer}
-              streaming={phase === 'streaming'}
-              failed={failed}
-              onCopy={() => copyText(answer)}
-              onVote={async (vote) => {
-                notify(vote === 'up' ? 'Noted. The machine hums.' : 'Noted. The machine will recalibrate.');
-                const id = await ensureShareId();
-                if (id) sendFeedback(id, vote);
-              }}
-              onShare={async () => {
-                const id = await ensureShareId();
-                return id ? `https://minnebo-ai.vercel.app/api/redirect?share=${id}` : null;
-              }}
-              onRerun={() => handleSend(question)}
-              onNotice={notify}
-            />
-          )}
-        </div>
       </main>
 
       <footer className="colophon">
@@ -286,7 +314,7 @@ function App() {
       </footer>
 
       <p className="sr-only" aria-live="polite">
-        {phase === 'thinking' ? 'The machine is thinking.' : phase === 'done' ? 'The printout is ready.' : ''}
+        {phase === 'thinking' ? 'The machine is thinking.' : phase === 'done' && sheetVisible ? 'The printout is ready.' : ''}
       </p>
 
       {historyOpen && (

@@ -32,23 +32,27 @@ uniform vec4 uImgRect;
 uniform float uTime;
 uniform float uEnergy;
 uniform float uKick;
+uniform float uPrint;
 uniform float uSeed;
 uniform float uSpirit;
 uniform float uVideoT;
 uniform vec2 uPointer;
 uniform vec3 uTint;
+uniform vec3 uClock;
 uniform sampler2D uImage;
 uniform sampler2D uSweep;
 uniform sampler2D uGlow;
 uniform sampler2D uScreen;
 uniform sampler2D uSpiritTex;
 
+const vec2 IMG = vec2(1800.0, 1347.0);
 const vec4 WINDOW = vec4(0.489, 0.452, 0.637, 0.624);
 const vec4 SCREEN = vec4(0.579, 0.199, 0.741, 0.331);
 const vec4 KEYS = vec4(0.272, 0.757, 0.742, 0.838);
 const vec4 DOTS_L = vec4(0.085, 0.470, 0.245, 0.830);
 const vec4 DOTS_R = vec4(0.765, 0.645, 0.930, 0.770);
 const vec4 PLUME = vec4(0.600, 0.300, 0.712, 0.470);
+const vec2 CLOCK = vec2(910.1, 215.8); // pivot of the hands, in image pixels
 
 float hash(vec2 p) {
   p = fract(p * vec2(123.34, 456.21));
@@ -82,6 +86,28 @@ float box(vec2 uv, vec4 r, float f) {
 
 float lum(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
 
+float seg(vec2 p, vec2 a, vec2 b) {
+  vec2 pa = p - a;
+  vec2 ba = b - a;
+  return length(pa - ba * clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0));
+}
+
+/* Bubbles rising through a lit tube: five lanes, each on its own clock. Region in image pixels. */
+float bubbles(vec2 ip, vec4 r, float speed) {
+  float b = 0.0;
+  for (int i = 0; i < 5; i++) {
+    float fi = float(i);
+    float x = mix(r.x, r.z, 0.2 + 0.6 * hash(vec2(fi, 3.1)));
+    float t = fract(uTime * speed * (0.55 + 0.9 * hash(vec2(fi, 7.7))) + hash(vec2(fi, 1.3)));
+    float y = mix(r.w, r.y, t);
+    x += sin(t * 9.0 + fi) * (r.z - r.x) * 0.06;
+    float rad = (r.z - r.x) * (0.05 + 0.05 * hash(vec2(fi, 5.9)));
+    float d = length(ip - vec2(x, y));
+    b += (smoothstep(rad, rad * 0.35, d) - 0.5 * smoothstep(rad * 0.6, 0.0, d)) * smoothstep(0.0, 0.15, t) * smoothstep(1.0, 0.8, t);
+  }
+  return b;
+}
+
 void main() {
   vec2 px = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y);
   vec2 uv = (px - uImgRect.xy) / uImgRect.zw;
@@ -89,14 +115,10 @@ void main() {
     gl_FragColor = vec4(1.0);
     return;
   }
+  vec2 ip = uv * IMG;
+  float aa = IMG.x / uImgRect.z; // one device pixel, in image pixels
 
-  // the photograph, split a hair on every keystroke
-  float split = uKick * 0.0016;
-  vec3 col = vec3(
-    texture2D(uImage, uv + vec2(split, 0.0)).r,
-    texture2D(uImage, uv).g,
-    texture2D(uImage, uv - vec2(split, 0.0)).b
-  );
+  vec3 col = texture2D(uImage, uv).rgb;
 
   // the spirit: the clip's window, mapped back onto the still
   if (uSpirit > 0.001) {
@@ -120,90 +142,116 @@ void main() {
   col = mix(col, min(col / max(bg, vec3(0.4)), vec3(1.0)), backdrop);
   float body = 1.0 - backdrop;
 
-  // red lamps: each on its own clock; more of them, and faster, while it thinks
-  float redness = col.r - max(col.g, col.b);
-  float isRed = smoothstep(0.3, 0.48, redness) * step(col.g, col.b * 1.45 + 0.06);
+  // LAMPS. At rest the photograph is left alone; light is only ever added.
+  // A slow wave of light crosses the panels (a chase while it thinks), a few status lamps keep
+  // their own time, lamps near the pointer warm up, and while it prints they flash with the text.
   vec2 cell = floor(uv * vec2(96.0, 72.0));
   float h = hash(cell);
-  float phase = fract(uTime * (0.18 + h * 0.8 + uEnergy * 1.6) + h * 7.0);
-  float blinking = step(0.64 - uEnergy * 0.34, hash(cell + 3.1));
-  float on = smoothstep(0.0, 0.06, phase) * (1.0 - smoothstep(0.42, 0.5, phase));
-  col = mix(col, col * 0.7, isRed * blinking * (1.0 - on));
-  col += isRed * blinking * on * vec3(0.34, 0.07, 0.06);
+  float wave = smoothstep(0.82, 1.0, sin(uv.x * 8.0 + uv.y * 2.5 - uTime * (0.7 + uEnergy * 4.0)));
+  float phase = fract(uTime * (0.12 + h * 0.35 + uEnergy * 1.4) + h * 7.0);
+  float status = step(0.86 - uEnergy * 0.3, hash(cell + 3.1)) * smoothstep(0.0, 0.05, phase) * (1.0 - smoothstep(0.35, 0.42, phase));
+  vec2 dp = (uv - uPointer) * vec2(1.0, 0.75);
+  float near = smoothstep(0.075, 0.0, length(dp));
+  float flash = uPrint * step(0.72, hash(cell + floor(uTime * 18.0)));
+  float lit = clamp(max(max(wave * (0.6 + 0.4 * uEnergy), status), max(near * 0.8, flash)), 0.0, 1.0);
 
-  // teal lamps answer on a slower beat
+  float redness = col.r - max(col.g, col.b);
+  float isRed = smoothstep(0.3, 0.48, redness) * step(col.g, col.b * 1.45 + 0.06);
+  col += isRed * lit * vec3(0.36, 0.08, 0.06);
   float tealness = (col.g + col.b) * 0.5 - col.r;
   float isTeal = smoothstep(0.24, 0.38, tealness) * step(lum(col), 0.56);
-  float tPhase = fract(uTime * (0.12 + h * 0.5 + uEnergy * 1.2) + h * 3.0);
-  float tOn = step(0.7 - uEnergy * 0.3, hash(cell + 8.7)) * smoothstep(0.0, 0.1, tPhase) * (1.0 - smoothstep(0.3, 0.4, tPhase));
-  col += isTeal * tOn * vec3(0.05, 0.3, 0.26);
+  col += isTeal * lit * vec3(0.05, 0.28, 0.25);
 
-  // dot-matrix panels run data
+  // dot-matrix panels: a slow shimmer at rest, data while it works
   float dots = max(box(uv, DOTS_L, 0.002), box(uv, DOTS_R, 0.002)) * smoothstep(0.12, 0.25, sat) * body;
   if (dots > 0.0) {
     vec2 dcell = floor(uv * vec2(210.0, 157.0));
-    float tick = floor(uTime * (1.5 + uEnergy * 9.0));
-    float data = step(0.5, hash(dcell + tick * 0.37));
-    float wave = 0.5 + 0.5 * sin(uv.y * 70.0 - uTime * (1.6 + 6.0 * uEnergy) + uv.x * 24.0);
-    col = mix(col, col * 0.62, dots * (1.0 - data) * 0.55);
-    col += dots * data * wave * 0.16;
+    float data = step(0.62 - uEnergy * 0.12, hash(dcell + floor(uTime * (0.6 + uEnergy * 8.0)) * 0.37));
+    float shimmer = 0.5 + 0.5 * sin(uv.y * 40.0 - uTime * (0.8 + 4.0 * uEnergy));
+    col += dots * data * shimmer * (0.07 + 0.1 * uEnergy);
   }
 
-  // keys light under the visitor's typing, snapped to the keyboard's grid
+  // keys light under the visitor's typing and, while it prints, under the machine's own
   vec2 kuv = (uv - KEYS.xy) / (KEYS.zw - KEYS.xy);
   if (uKick > 0.01 && kuv.x > 0.0 && kuv.x < 1.0 && kuv.y > 0.0 && kuv.y < 1.0) {
     vec2 grid = vec2(24.0, 4.0);
     vec2 k1 = (floor(vec2(hash(vec2(uSeed, 1.7)), hash(vec2(uSeed, 9.2))) * grid) + 0.5) / grid;
-    vec2 k2 = (floor(vec2(hash(vec2(uSeed, 4.3)), hash(vec2(uSeed, 2.1))) * grid) + 0.5) / grid;
     vec2 d1 = (kuv - k1) * grid;
-    vec2 d2 = (kuv - k2) * grid;
-    float key = max(1.0 - smoothstep(0.25, 0.7, max(abs(d1.x), abs(d1.y))), 0.6 * (1.0 - smoothstep(0.25, 0.7, max(abs(d2.x), abs(d2.y)))));
-    col += uKick * key * mix(vec3(1.0, 0.62, 0.5), uTint, 0.4) * 0.6 * body;
+    float key = 1.0 - smoothstep(0.25, 0.7, max(abs(d1.x), abs(d1.y)));
+    col += uKick * key * mix(vec3(1.0, 0.62, 0.5), uTint, 0.4) * 0.55 * body;
   }
 
-  // the screen: a live display behind curved glass
+  // the clock keeps the visitor's own time; the hands cast a little shadow on the face
+  float cd = length(ip - CLOCK);
+  if (cd < 70.0) {
+    vec2 dH = vec2(sin(uClock.x), -cos(uClock.x));
+    vec2 dM = vec2(sin(uClock.y), -cos(uClock.y));
+    vec2 dS = vec2(sin(uClock.z), -cos(uClock.z));
+    vec2 sh = vec2(1.4, 2.0);
+    float shadow = max(
+      max(1.0 - smoothstep(1.5, 5.0, seg(ip - sh, CLOCK - dH * 7.0, CLOCK + dH * 38.0)),
+          1.0 - smoothstep(1.0, 4.5, seg(ip - sh, CLOCK - dM * 9.0, CLOCK + dM * 56.0))),
+      1.0 - smoothstep(0.5, 3.5, seg(ip - sh, CLOCK - dS * 13.0, CLOCK + dS * 60.0)));
+    col *= 1.0 - 0.16 * shadow;
+    float hand = max(
+      1.0 - smoothstep(2.5 - aa * 0.5, 2.5 + aa * 0.5, seg(ip, CLOCK - dH * 7.0, CLOCK + dH * 38.0)),
+      1.0 - smoothstep(1.8 - aa * 0.5, 1.8 + aa * 0.5, seg(ip, CLOCK - dM * 9.0, CLOCK + dM * 56.0)));
+    float second = 1.0 - smoothstep(0.75, 0.75 + aa, seg(ip, CLOCK - dS * 13.0, CLOCK + dS * 60.0));
+    col = mix(col, vec3(0.80, 0.29, 0.17), hand);
+    col = mix(col, vec3(0.62, 0.17, 0.10), second);
+    col = mix(col, vec3(0.47, 0.17, 0.11), 1.0 - smoothstep(3.6 - aa * 0.5, 3.6 + aa * 0.5, cd));
+  }
+
+  // bubbles in the lit tubes
+  float bub = 0.0;
+  if (ip.x > 712.0 && ip.x < 750.0 && ip.y > 202.0 && ip.y < 274.0) bub += bubbles(ip, vec4(720.0, 210.0, 742.0, 266.0), 0.22 + uEnergy * 0.5);
+  if (ip.x > 1477.0 && ip.x < 1527.0 && ip.y > 418.0 && ip.y < 504.0) bub += bubbles(ip, vec4(1485.0, 426.0, 1519.0, 496.0), 0.18 + uEnergy * 0.45);
+  if (ip.x > 1533.0 && ip.x < 1583.0 && ip.y > 668.0 && ip.y < 814.0) bub += bubbles(ip, vec4(1541.0, 676.0, 1575.0, 806.0), 0.14 + uEnergy * 0.4);
+  col += vec3(1.0, 0.93, 0.95) * 0.55 * bub;
+
+  // the screen: a live display behind curved glass, with the slow roll of an old tube
   float scr = box(uv, SCREEN, 0.0025);
   if (scr > 0.0) {
     vec2 suv = (uv - SCREEN.xy) / (SCREEN.zw - SCREEN.xy);
     vec2 cc = suv - 0.5;
     suv = 0.5 + cc * (1.0 + 0.07 * dot(cc, cc));
+    float roll = exp(-pow((suv.y - fract(uTime * 0.085) * 1.4 + 0.2) * 7.0, 2.0));
+    suv.x += roll * 0.004 * sin(suv.y * 90.0);
     vec3 g = texture2D(uScreen, suv).rgb;
     vec3 bloom = texture2D(uScreen, suv, 3.5).rgb;
-    float scan = 0.8 + 0.2 * sin(suv.y * 250.0 - uTime * 6.0);
-    float flick = 0.95 + 0.05 * sin(uTime * 53.0) * sin(uTime * 17.0) + uKick * 0.15;
+    float scan = 0.82 + 0.18 * sin(suv.y * 250.0 - uTime * 6.0);
+    float flick = 0.96 + 0.04 * sin(uTime * 53.0) * sin(uTime * 17.0) + uKick * 0.12;
     vec3 phA = mix(uTint, vec3(1.0), 0.18);
     vec3 phB = vec3(1.0, 0.76, 0.34);
-    vec3 crt = vec3(0.06, 0.04, 0.045);
+    vec3 crt = vec3(0.06, 0.04, 0.045) + roll * vec3(0.03, 0.035, 0.04);
     crt += (g.r * phA + g.g * phB) * scan * flick * 1.15;
     crt += (bloom.r * phA + bloom.g * phB) * (0.5 + 0.4 * uEnergy);
     crt += vec3(0.05, 0.06, 0.07) * smoothstep(0.75, 0.0, length(cc - vec2(-0.15, -0.2)));
     col = mix(col, crt, scr);
   }
-  // the screen spills its light onto the deck beneath it
   vec2 spill = (uv - vec2(0.66, 0.345)) / vec2(0.09, 0.03);
-  col += body * exp(-dot(spill, spill)) * mix(uTint, vec3(1.0, 0.8, 0.5), 0.5) * (0.06 + 0.12 * uEnergy);
+  col += body * exp(-dot(spill, spill)) * mix(uTint, vec3(1.0, 0.8, 0.5), 0.5) * (0.05 + 0.12 * uEnergy);
 
   // lamps and tubes breathe
   vec3 glow = texture2D(uGlow, uv).rgb;
-  float breathe = 0.65 + 0.35 * noise(vec2(uTime * 1.1, uv.x * 9.0 + uv.y * 7.0)) + uEnergy * 0.7 + uKick * 0.25;
-  col += glow * breathe;
+  col += glow * (0.7 + 0.3 * noise(vec2(uTime * 0.9, uv.x * 9.0 + uv.y * 7.0)) + uEnergy * 0.6 + uPrint * 0.2);
 
-  // sparks rise from the wires into the screen
+  // sparks rise from the wires into the screen; a thin trickle at rest, a column while it works
   if (uv.x > PLUME.x && uv.x < PLUME.z && uv.y > PLUME.y && uv.y < PLUME.w) {
     vec2 p = (uv - PLUME.xy) / (PLUME.zw - PLUME.xy);
     float cx = 0.55 + 0.1 * sin(p.y * 5.0 + uTime * 0.6);
-    float column = exp(-pow((p.x - cx) / (0.18 + 0.2 * (1.0 - p.y)), 2.0));
-    float t = uTime * (0.35 + uEnergy * 0.9);
-    float smoke = smoothstep(0.5, 0.88, fbm(vec2(p.x * 4.0, p.y * 3.0 + t * 1.6))) * column;
-    vec2 sp = vec2(p.x * 34.0, p.y * 22.0 + uTime * (2.4 + 7.0 * uEnergy));
+    float column = exp(-pow((p.x - cx) / (0.16 + 0.2 * (1.0 - p.y)), 2.0));
+    float t = uTime * (0.3 + uEnergy * 0.9);
+    float smoke = smoothstep(0.52, 0.9, fbm(vec2(p.x * 4.0, p.y * 3.0 + t * 1.6))) * column;
+    vec2 sp = vec2(p.x * 34.0, p.y * 22.0 + uTime * (1.6 + 7.0 * uEnergy));
     vec2 sc = floor(sp);
     vec2 sf = fract(sp) - 0.5 - (vec2(hash(sc + 1.0), hash(sc + 2.0)) - 0.5) * 0.5;
     float sh = hash(sc);
-    float spark = step(0.84 - uEnergy * 0.14, sh) * smoothstep(0.26, 0.0, length(sf));
-    spark *= column * (0.55 + 0.45 * sin(uTime * 9.0 + sh * 40.0));
-    vec3 hue = 0.62 + 0.38 * cos(6.2831 * (p.y * 1.2 + uTime * 0.12 + vec3(0.0, 0.33, 0.67)));
+    float spark = step(0.9 - uEnergy * 0.18, sh) * smoothstep(0.26, 0.0, length(sf));
+    spark *= column * (0.55 + 0.45 * sin(uTime * 7.0 + sh * 40.0));
+    vec3 hue = 0.62 + 0.38 * cos(6.2831 * (p.y * 1.2 + uTime * 0.1 + vec3(0.0, 0.33, 0.67)));
     float fade = smoothstep(0.0, 0.2, p.y) * smoothstep(1.0, 0.8, p.y);
-    col += (smoke * vec3(1.0, 0.93, 0.96) * (0.12 + 0.3 * uEnergy) + spark * hue * (0.55 + 0.6 * uEnergy)) * fade;
+    col += (smoke * vec3(1.0, 0.93, 0.96) * (0.08 + 0.3 * uEnergy) + spark * hue * (0.4 + 0.7 * uEnergy)) * fade;
   }
 
   // while it thinks, a scan sweeps the cabinet
@@ -215,12 +263,11 @@ void main() {
   }
 
   // a glint crosses the cabinet now and then; the pointer carries a soft light
-  float glint = uv.x * 0.8 + uv.y * 0.55 - mod(uTime * 0.1, 3.2) + 0.5;
-  col += body * 0.09 * smoothstep(0.045, 0.0, abs(glint));
-  vec2 dp = (uv - uPointer) * vec2(1.0, 0.75);
-  col += body * 0.06 * exp(-dot(dp, dp) / 0.01);
+  float glint = uv.x * 0.8 + uv.y * 0.55 - mod(uTime * 0.09, 3.4) + 0.5;
+  col += body * 0.08 * smoothstep(0.045, 0.0, abs(glint));
+  col += body * 0.05 * exp(-dot(dp, dp) / 0.01);
 
-  col += (hash(px + fract(uTime) * 61.0) - 0.5) * 0.014 * body;
+  col += (hash(px + fract(uTime) * 61.0) - 0.5) * 0.012 * body;
 
   float edge = smoothstep(0.0, 0.025, min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y)));
   col = mix(vec3(1.0), col, max(edge, body));
@@ -317,6 +364,7 @@ export function Machine({ phase, tone, input, answer, pulse, no }: MachineProps)
     phase,
     tone,
     kick: 0,
+    print: 0,
     seed: 0,
     pointer: [-10, -10] as [number, number],
     screenDirty: true,
@@ -332,6 +380,15 @@ export function Machine({ phase, tone, input, answer, pulse, no }: MachineProps)
     live.current.screenDirty = true;
     live.current.redraw();
   }, [phase, tone, input, answer, no]);
+
+  // While the answer streams, the machine types it: each chunk lights one of its own keys and
+  // flashes the lamps.
+  useEffect(() => {
+    if (phase !== 'streaming' || !answer) return;
+    live.current.kick = 0.85;
+    live.current.print = 1;
+    live.current.seed = Math.random() * 100;
+  }, [phase, answer]);
 
   // Every keystroke kicks the machine: keys light, the screen flares, the image splits a hair.
   useEffect(() => {
@@ -386,6 +443,8 @@ export function Machine({ phase, tone, input, answer, pulse, no }: MachineProps)
     const uVideoT = u('uVideoT');
     const uPointer = u('uPointer');
     const uTint = u('uTint');
+    const uPrint = u('uPrint');
+    const uClock = u('uClock');
 
     const makeTexture = (unit: number, name: string, mipmap = false) => {
       const tex = gl.createTexture();
@@ -469,16 +528,18 @@ export function Machine({ phase, tone, input, answer, pulse, no }: MachineProps)
       canvas.width = Math.max(1, Math.round(w * dpr));
       canvas.height = Math.max(1, Math.round(h * dpr));
       gl.viewport(0, 0, canvas.width, canvas.height);
-      // The machine fills about nine tenths of the height, never wider than the page.
+      // The machine fills about nine tenths of the height. On a phone it may run a little past the
+      // edges (the outer cabinets crop) and sits low, near the console, rather than float small.
+      const narrow = w < 640;
       let imgH = h * 1.16;
       let imgW = imgH * (IMG_W / IMG_H);
-      const maxW = (w * 0.98) / 0.88;
+      const maxW = (w * (narrow ? 1.14 : 0.98)) / 0.88;
       if (imgW > maxW) {
         imgW = maxW;
         imgH = imgW / (IMG_W / IMG_H);
       }
       const x = (w - imgW) / 2;
-      const y = h / 2 - 0.485 * imgH;
+      const y = narrow ? Math.max(h * 0.5 - 0.485 * imgH, h - 0.9 * imgH - 12) : h / 2 - 0.485 * imgH;
       rect = [x * dpr, y * dpr, imgW * dpr, imgH * dpr];
       if (still) draw(performance.now());
     };
@@ -530,6 +591,7 @@ export function Machine({ phase, tone, input, answer, pulse, no }: MachineProps)
       energy += ((busy ? 1 : 0) - energy) * (1 - Math.exp(-dt / (busy ? 0.5 : 1.2)));
       spirit += ((busy ? 1 : 0) - spirit) * (1 - Math.exp(-dt / (busy ? 0.45 : 1.4)));
       L.kick *= Math.exp(-dt / 0.32);
+      L.print *= Math.exp(-dt / 0.18);
       const target = hexToRgb(PROGRAMS[L.tone].lamp);
       const k = 1 - Math.exp(-dt / 0.3);
       tint = [tint[0] + (target[0] - tint[0]) * k, tint[1] + (target[1] - tint[1]) * k, tint[2] + (target[2] - tint[2]) * k];
@@ -550,6 +612,16 @@ export function Machine({ phase, tone, input, answer, pulse, no }: MachineProps)
       gl.uniform1f(uVideoT, video.currentTime || 0);
       gl.uniform2f(uPointer, L.pointer[0], L.pointer[1]);
       gl.uniform3f(uTint, tint[0], tint[1], tint[2]);
+      gl.uniform1f(uPrint, still ? 0 : L.print);
+      // The clock keeps the visitor's time; the second hand ticks with a small overshoot.
+      const d = new Date();
+      const ms = d.getMilliseconds() / 1000;
+      const tk = Math.min(ms / 0.16, 1) - 1;
+      const tick = still ? 1 : 1 + 2.70158 * tk * tk * tk + 1.70158 * tk * tk;
+      const sec = d.getSeconds() - 1 + tick;
+      const min = d.getMinutes() + d.getSeconds() / 60;
+      const hr = (d.getHours() % 12) + min / 60;
+      gl.uniform3f(uClock, (hr / 12) * Math.PI * 2, (min / 60) * Math.PI * 2, (sec / 60) * Math.PI * 2);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     };
 
