@@ -87,7 +87,7 @@ function readBest(): number {
   }
 }
 
-/** The interval: the hidden game, played on the stage floor between performances. */
+/** The machine's hidden game: type snake to play it. */
 export function SnakeGame({ onExit }: { onExit: () => void }) {
   const [game, dispatch] = useReducer(reducer, Math.random(), start);
   const bestRef = useRef(readBest());
@@ -150,7 +150,7 @@ export function SnakeGame({ onExit }: { onExit: () => void }) {
   return (
     <div className="interval">
       <header className="interval-head">
-        <h1>The interval</h1>
+        <h1>Snake</h1>
         <p>
           <span>
             Score <b>{game.score}</b>
@@ -177,20 +177,20 @@ export function SnakeGame({ onExit }: { onExit: () => void }) {
         ))}
         {game.over && (
           <div className="interval-over">
-            <p>The interval is over.</p>
+            <p>Game over.</p>
             <div>
               <button type="button" onClick={() => dispatch({ type: 'reset', roll: Math.random() })}>
                 Play again
               </button>
               <button type="button" onClick={onExit}>
-                Back to the stage
+                Back to the machine
               </button>
             </div>
           </div>
         )}
       </div>
 
-      <p className="interval-hint">Arrow keys or swipe to move · Esc returns to the stage</p>
+      <p className="interval-hint">Arrow keys or swipe to move · Esc returns to the machine</p>
     </div>
   );
 }

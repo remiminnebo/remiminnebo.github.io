@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { HistoryItem } from '../hooks/useHistory.ts';
-import { SCENES } from '../lib/scenes.ts';
+import { PROGRAMS } from '../lib/programs.ts';
 
 interface HistoryPanelProps {
   items: HistoryItem[];
@@ -17,7 +17,7 @@ const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)'
 
 const DATE = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
-/** Past performances: every question asked in this browser, kept in this browser. */
+/** Printouts: every question asked in this browser, kept in this browser. */
 export function HistoryPanel({
   items,
   sorted,
@@ -62,7 +62,7 @@ export function HistoryPanel({
     <>
       <div className="scrim" data-closing={closing} onClick={close} aria-hidden="true" />
       <aside
-        id="past-performances"
+        id="printouts"
         className="archive"
         data-closing={closing}
         role="dialog"
@@ -70,7 +70,7 @@ export function HistoryPanel({
         aria-labelledby="archive-title"
       >
         <header className="archive-head">
-          <h2 id="archive-title">Past performances</h2>
+          <h2 id="archive-title">Printouts</h2>
           <span className="archive-count">{items.length}</span>
           <button type="button" className="archive-close" onClick={close}>
             Close
@@ -81,20 +81,20 @@ export function HistoryPanel({
           ref={searchRef}
           className="archive-search"
           type="search"
-          placeholder="Search past performances"
-          aria-label="Search past performances"
+          placeholder="Search printouts"
+          aria-label="Search printouts"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
 
         {filtered.length === 0 ? (
           <p className="archive-empty">
-            {items.length === 0 ? 'No performances yet. Ask your first question.' : 'Nothing in the archive matches.'}
+            {items.length === 0 ? 'No printouts yet. Ask your first question.' : 'No printout matches.'}
           </p>
         ) : (
           <ol className="archive-list">
             {filtered.map((item) => {
-              const scene = item.tone ? SCENES[item.tone] : null;
+              const program = item.tone ? PROGRAMS[item.tone] : null;
               return (
                 <li key={item.id} className="archive-row">
                   <button
@@ -108,10 +108,10 @@ export function HistoryPanel({
                     <span className="archive-meta">
                       {item.pinned && <span className="archive-pin">Pinned</span>}
                       {item.no ? `No. ${String(item.no).padStart(3, '0')}` : 'Earlier'}
-                      {scene && (
+                      {program && (
                         <>
-                          <span className="swatch" style={{ background: scene.key }} aria-hidden="true" />
-                          {scene.voice}
+                          <span className="swatch" style={{ background: program.lamp }} aria-hidden="true" />
+                          {program.name}
                         </>
                       )}
                       <span className="archive-date">{DATE.format(item.ts)}</span>

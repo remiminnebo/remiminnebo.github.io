@@ -7,14 +7,14 @@ interface PromptBoxProps {
   onSend: () => void;
 }
 
-const PLACEHOLDER = 'Your question, please.';
+const PLACEHOLDER = 'Enter your question.';
 
-/** The prompter's box: the one place the visitor writes. */
+/** The input line: the one place the visitor writes. */
 export function PromptBox({ value, busy, onChange, onSend }: PromptBoxProps) {
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
   // Focus on arrival only where a keyboard is likely; on phones a summoned
-  // keyboard would cover the stage before the curtain has even risen.
+  // keyboard would cover the machine before it has even woken.
   useEffect(() => {
     if (!window.matchMedia('(pointer: fine)').matches) return;
     const timer = window.setTimeout(() => inputRef.current?.focus({ preventScroll: true }), 900);

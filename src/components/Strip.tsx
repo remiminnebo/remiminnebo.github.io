@@ -1,16 +1,19 @@
 import { forwardRef } from 'react';
-import type { Scene } from '../lib/scenes.ts';
+import type { Program } from '../lib/programs.ts';
 
 interface StripProps {
-  scene: Scene;
+  program: Program;
+  status: 'ready' | 'working' | 'printed';
   count: number;
   historyOpen: boolean;
   onHistory: () => void;
 }
 
-/** The ruled strip across the top: the house, tonight's scene, the archive. */
+const STATUS = { ready: 'Ready', working: 'Working', printed: 'Printed' };
+
+/** The ruled strip across the top: the house, the machine's state, the archive. */
 export const Strip = forwardRef<HTMLButtonElement, StripProps>(function Strip(
-  { scene, count, historyOpen, onHistory },
+  { program, status, count, historyOpen, onHistory },
   historyRef,
 ) {
   return (
@@ -19,9 +22,10 @@ export const Strip = forwardRef<HTMLButtonElement, StripProps>(function Strip(
         minnebo<span>.ai</span>
       </a>
       <p className="strip-now">
-        <span className="strip-label">Now playing</span>
-        <span className="strip-scene">
-          {scene.numeral} · {scene.voice} · <i>{scene.title}</i>
+        <span className="led" data-status={status} aria-hidden="true" />
+        <span className="strip-label">{STATUS[status]}</span>
+        <span className="strip-program">
+          Program {program.numeral} · {program.name}
         </span>
       </p>
       <button
@@ -30,9 +34,9 @@ export const Strip = forwardRef<HTMLButtonElement, StripProps>(function Strip(
         className="strip-archive"
         onClick={onHistory}
         aria-expanded={historyOpen}
-        aria-controls="past-performances"
+        aria-controls="printouts"
       >
-        Past performances <span className="count">{count}</span>
+        Printouts <span className="count">{count}</span>
       </button>
     </header>
   );

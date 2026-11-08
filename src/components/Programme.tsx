@@ -1,6 +1,6 @@
 import { useRef, type CSSProperties, type KeyboardEvent } from 'react';
 import { LENGTHS, TONES, type LengthPref, type Tone } from '../lib/api.ts';
-import { SCENES } from '../lib/scenes.ts';
+import { PROGRAMS } from '../lib/programs.ts';
 
 interface ProgrammeProps {
   tone: Tone;
@@ -11,7 +11,7 @@ interface ProgrammeProps {
 
 /**
  * Arrow keys move through a radio group and select as they go; Tab leaves it.
- * One stop per group keeps the programme quick to cross with a keyboard.
+ * One stop per group keeps the console quick to cross with a keyboard.
  */
 function useRadioKeys<T extends string>(values: readonly T[], current: T, select: (value: T) => void) {
   const groupRef = useRef<HTMLDivElement>(null);
@@ -27,16 +27,16 @@ function useRadioKeys<T extends string>(values: readonly T[], current: T, select
   return { groupRef, onKeyDown };
 }
 
-/** The playbill: five scenes, one per voice, and the running time. */
+/** The program keys: five voices, each with its lamp, and the length of the output. */
 export function Programme({ tone, length, onTone, onLength }: ProgrammeProps) {
-  const voices = useRadioKeys(TONES, tone, onTone);
-  const times = useRadioKeys(LENGTHS, length, onLength);
+  const programs = useRadioKeys(TONES, tone, onTone);
+  const lengths = useRadioKeys(LENGTHS, length, onLength);
 
   return (
     <div className="programme">
-      <div className="voices" role="radiogroup" aria-label="Voice" ref={voices.groupRef} onKeyDown={voices.onKeyDown}>
+      <div className="programs" role="radiogroup" aria-label="Program (voice)" ref={programs.groupRef} onKeyDown={programs.onKeyDown}>
         {TONES.map((t) => {
-          const scene = SCENES[t];
+          const p = PROGRAMS[t];
           const on = t === tone;
           return (
             <button
@@ -45,31 +45,31 @@ export function Programme({ tone, length, onTone, onLength }: ProgrammeProps) {
               role="radio"
               aria-checked={on}
               tabIndex={on ? 0 : -1}
-              className="voice"
-              style={{ '--key': scene.key } as CSSProperties}
+              className="program"
+              style={{ '--lamp': p.lamp } as CSSProperties}
               onClick={() => onTone(t)}
             >
-              <span className="voice-line">
-                <span className="swatch" aria-hidden="true" />
-                <span className="numeral">{scene.numeral}</span>
-                <span className="voice-name">{scene.voice}</span>
+              <span className="program-top">
+                <span className="lamp" aria-hidden="true" />
+                <span className="numeral">{p.numeral}</span>
               </span>
-              <span className="voice-scene">{scene.title}</span>
+              <span className="program-name">{p.name}</span>
+              <span className="program-line">{p.line}</span>
             </button>
           );
         })}
       </div>
 
-      <div className="runtime">
-        <span className="runtime-label" id="runtime-label">
-          Running time
+      <div className="output">
+        <span className="output-label" id="output-label">
+          Output
         </span>
         <div
-          className="runtime-options"
+          className="output-options"
           role="radiogroup"
-          aria-labelledby="runtime-label"
-          ref={times.groupRef}
-          onKeyDown={times.onKeyDown}
+          aria-labelledby="output-label"
+          ref={lengths.groupRef}
+          onKeyDown={lengths.onKeyDown}
         >
           {LENGTHS.map((l) => (
             <button

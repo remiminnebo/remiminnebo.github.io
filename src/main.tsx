@@ -1,8 +1,8 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
-import '@fontsource-variable/besley/wght.css';
-import '@fontsource-variable/besley/wght-italic.css';
+import '@fontsource/michroma';
 import '@fontsource-variable/archivo/wdth.css';
+import '@fontsource-variable/doto';
 import './styles/global.css';
 import App from './App.tsx';
 

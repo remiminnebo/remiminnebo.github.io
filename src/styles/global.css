@@ -1,51 +1,49 @@
 /*
- * minnebo.ai: the Minnebo theatre. A paper toy theatre for one question, on a white page.
+ * minnebo.ai: the Minnebo oracle machine.
  *
- * The page is white and ruled in one ink, the way a programme is printed. All the colour lives on the
- * stage: five painted scenes, one per voice, in Anderson colours, and the house red of the pelmet,
- * drapes and curtain. Besley (a Clarendon, the face of playbills and toy-theatre sheets) speaks on the
- * stage: the name, the scene titles, the answer. Archivo prints the programme: labels, controls, and
- * the visitor's own question.
+ * A white room, one machine. The machine is Remi's photograph brought to life in WebGL (Machine.tsx);
+ * everything around it is printed and engraved the way the machine itself is: a console of ruled keys,
+ * a strip of status lamps, and the answer fed out on green-bar computer paper.
  *
- * Every line is 1px of ink. Grids of cells draw their lines with a 1px gap over an ink ground, so no
- * line is ever doubled. Lengths come from one unit (--u, 8px) wherever a part has a size of its own.
+ * Three faces, three jobs. Michroma (wide, after Microgramma) is the engraving: the nameplate and every
+ * small label, as on an instrument panel. Archivo is what the visitor writes and reads in the interface.
+ * Doto, a dot-matrix face, is what the machine prints: the screen and the printout.
+ *
+ * Every line is 1px of ink. Grids of keys draw their lines with a 1px gap over an ink ground, so no line
+ * is ever doubled. The machine's own colours (mint, coral, tomato, cream) appear only where the machine
+ * reaches out: lamps, the Ask key, the paper's green bars.
  */
 
 :root {
   /* Paper and ink */
   --paper: #ffffff;
-  --ink: #2b1a2f; /* aubergine: every word and every rule, 16:1 on paper */
-  --ink-2: #6b5a6e; /* metadata and the visitor's question, 6.3:1 on paper */
-  --soft: #f7f2f4; /* a cell under the pointer */
+  --ink: #13302c; /* bakelite green-black: every word and every rule, 14:1 on paper */
+  --ink-2: #5b6e69; /* labels and metadata, 5.4:1 on paper */
+  --soft: #f2f7f5; /* a key under the pointer */
 
-  /* The house textiles */
-  --curtain: #c8413a; /* pelmet, drapes, curtain, the Ask button; white on it reads 4.9:1 */
-  --curtain-deep: #a3312e; /* pleats, tie-backs, the hem */
-  --curtain-ink: #fff1ea; /* lettering on the curtain */
-  --footlight: #ffe3a1;
+  /* The machine's colours */
+  --mint: #a9d5c5;
+  --bar: #e4f3ec; /* the green bars of the printout; ink 12:1 on it */
+  --tomato: #c8432a; /* the Ask key; white on it 4.9:1 */
+  --led-ready: #39c487;
+  --led-busy: #f2b24a;
 
-  /* The scene in play; React sets it on .house. Ink on every key reads 8.9:1 or better. */
-  --scene-key: #f5c9c9;
+  /* The program in use; React sets it on .house */
+  --lamp: #7fd1b6;
 
   /* Type */
-  --stage-face: 'Besley Variable', 'Clarendon', 'Rockwell', Georgia, serif;
-  --bill-face: 'Archivo Variable', 'Franklin Gothic', Arial, sans-serif;
+  --engraved: 'Michroma', 'Eurostile', 'Microgramma', 'Arial', sans-serif;
+  --face: 'Archivo Variable', 'Franklin Gothic', Arial, sans-serif;
+  --dots: 'Doto Variable', ui-monospace, 'Courier New', monospace;
 
   /* Measure */
   --u: 8px;
   --gutter: clamp(16px, 3vw, 48px);
-  --theatre-w: 1040px;
-  --head-h: 84px; /* the proscenium's name band */
-  --frame: 22px; /* the proscenium's side bands */
-  --apron-h: 34px; /* the strip of stage in front of the opening, where the footlights sit */
-  --stage-h: clamp(260px, calc(100svh - 420px), 560px); /* the opening, sized so the question box stays in view */
-  --drape-w: 8.5%;
-  --pelmet-h: 34px;
-  --scallop: 14px;
+  --console-w: 1040px;
+  --machine-h: clamp(300px, calc(100svh - 304px), 760px);
+  --line: 26px; /* the printer's line pitch; the green bars are two lines deep */
 
-  /* Motion */
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
-  --ease-fly: cubic-bezier(0.7, 0, 0.2, 1); /* a fly line: a slow pull, a run, a soft landing */
 
   color-scheme: light;
 }
@@ -70,10 +68,9 @@ body {
   margin: 0;
   background: var(--paper);
   color: var(--ink);
-  font-family: var(--bill-face);
+  font-family: var(--face);
   font-size: 16px;
   line-height: 1.55;
-  font-kerning: normal;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
@@ -108,7 +105,7 @@ a {
 }
 
 ::selection {
-  background: var(--scene-key);
+  background: var(--lamp);
   color: var(--ink);
 }
 
@@ -126,35 +123,58 @@ a {
   white-space: nowrap;
 }
 
-/* The programme's small capitals: condensed, so they read as a printed bill, not a UI label. */
+/* Engraved labels: wide capitals, as on the machine's own panels. */
 .strip-label,
-.billing,
-.callout,
-.drop-head,
-.drop-actions button,
-.drop-share button,
-.runtime-label,
-.runtime-options button,
+.strip-program,
+.strip-archive,
+.nameplate p,
 .numeral,
-.box-office-label,
-.box-office button,
+.output-label,
+.output-options button,
+.ask,
+.calibrate-label,
+.calibrate button,
+.printout-keys button,
+.printout-share button,
 .archive-meta,
 .archive-actions button,
 .archive-foot button,
 .archive-close,
 .archive-count,
-.ticket-stub,
 .colophon,
 .interval-head p,
 .interval-hint,
 .interval-over button {
-  font-family: var(--bill-face);
-  font-size: 11px;
-  font-weight: 600;
-  font-stretch: 78%;
-  letter-spacing: 0.12em;
+  font-family: var(--engraved);
+  font-size: 9.5px;
+  font-weight: 400;
+  letter-spacing: 0.14em;
   text-transform: uppercase;
-  line-height: 1.3;
+  line-height: 1.4;
+}
+
+/* Status lamp: green when ready, amber and quick while working. */
+.led {
+  display: inline-block;
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--led-ready);
+  box-shadow: 0 0 0 1px rgb(19 48 44 / 0.25), 0 0 8px 1px rgb(57 196 135 / 0.55);
+  animation: led 2.4s ease-in-out infinite;
+}
+
+.led[data-status='working'] {
+  background: var(--led-busy);
+  box-shadow: 0 0 0 1px rgb(19 48 44 / 0.25), 0 0 9px 2px rgb(242 178 74 / 0.7);
+  animation-duration: 0.5s;
+}
+
+.led[data-status='printed'] {
+  background: var(--lamp);
+  box-shadow: 0 0 0 1px rgb(19 48 44 / 0.25), 0 0 8px 1px var(--lamp);
+  animation: none;
 }
 
 /* ---- The house ---------------------------------------------------------------------------------- */
@@ -165,29 +185,14 @@ a {
   flex-direction: column;
 }
 
-/* House lights: while the company prepares, the room dims and only the stage stays lit. */
-.house-lights {
-  position: fixed;
-  inset: 0;
-  z-index: 40;
-  background: rgb(43 26 47 / 0.32);
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.9s var(--ease-out);
-}
-
-.house-lights[data-dim='true'] {
-  opacity: 1;
-}
-
-/* ---- Strip -------------------------------------------------------------------------------------- */
-
 .strip {
   display: grid;
   grid-template-columns: auto 1fr auto;
   gap: 1px;
   background: var(--ink);
   border-bottom: 1px solid var(--ink);
+  position: relative;
+  z-index: 2;
 }
 
 .strip > * {
@@ -199,36 +204,32 @@ a {
 }
 
 .strip-brand {
-  font-family: var(--stage-face);
-  font-weight: 600;
-  font-size: 17px;
+  font-family: var(--engraved);
+  font-size: 12px;
+  letter-spacing: 0.08em;
   text-decoration: none;
-  letter-spacing: 0.01em;
 }
 
 .strip-brand span {
   color: var(--ink-2);
-  font-weight: 450;
 }
 
 .strip-now {
   justify-content: center;
-  gap: calc(var(--u) * 1.5);
-  font-size: 14px;
+  gap: calc(var(--u) * 1.25);
 }
 
-.strip-label {
+.strip-program {
   color: var(--ink-2);
 }
 
-.strip-scene i {
-  font-family: var(--stage-face);
-  font-style: italic;
+.strip-program::before {
+  content: '·';
+  margin-right: calc(var(--u) * 1.25);
 }
 
 .strip-archive {
   gap: var(--u);
-  font-size: 14px;
   transition: background-color 0.2s ease;
 }
 
@@ -238,382 +239,93 @@ a {
 }
 
 .strip-archive .count {
-  font-family: var(--stage-face);
-  font-weight: 600;
+  font-family: var(--dots);
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: 0;
   font-variant-numeric: tabular-nums;
 }
 
-/* ---- Theatre ------------------------------------------------------------------------------------ */
+/* ---- The room ----------------------------------------------------------------------------------- */
 
-.theatre {
-  width: min(100% - 2 * var(--gutter), var(--theatre-w));
-  margin: calc(var(--u) * 3) auto 0;
-}
-
-.stage {
-  position: relative;
-  z-index: 41; /* above the house lights */
-  --mx: 0;
-  --my: 0;
-}
-
-.proscenium {
-  position: relative;
-  background: var(--paper);
-  border: 1px solid var(--ink);
-  padding: 0 var(--frame);
-}
-
-.proscenium-head {
-  height: var(--head-h);
+.room {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
+}
+
+.nameplate {
+  margin-top: calc(var(--u) * 3);
+  text-align: center;
+  display: grid;
   gap: 6px;
 }
 
-.marquee {
-  font-family: var(--stage-face);
-  font-weight: 640;
-  font-size: clamp(26px, 1.6vw + 16px, 40px);
+.nameplate h1 {
+  font-family: var(--engraved);
+  font-weight: 400;
+  font-size: clamp(22px, 1.4vw + 14px, 32px);
   line-height: 1;
-  letter-spacing: 0.3em;
-  margin-right: -0.3em; /* tracked capitals carry space after the last letter; this re-centres them */
+  letter-spacing: 0.42em;
+  margin-right: -0.42em; /* tracked capitals carry space after the last letter; this re-centres them */
   text-transform: uppercase;
 }
 
-.billing {
+.nameplate p {
   color: var(--ink-2);
-  font-stretch: 100%;
   letter-spacing: 0.24em;
   margin-right: -0.24em;
 }
 
-/* The opening: everything behind the proscenium. Layers, back to front: scenes, curtain, drapes,
-   the hanging answer, the pelmet, and a paper grain over all of it. */
-.opening {
+/* The machine: full width of the room; the canvas is paper-white everywhere but the machine. */
+.machine {
   position: relative;
-  display: grid;
-  min-height: var(--stage-h);
-  overflow: hidden;
-  border: 1px solid var(--ink);
-  background: var(--scene-key);
-  isolation: isolate;
+  width: 100%;
+  height: var(--machine-h);
+  --tx: 0;
+  --ty: 0;
 }
 
-/* Scenes */
-.scene {
+.machine-canvas,
+.machine-poster {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
-  z-index: 1;
-  opacity: 0;
-  transition: opacity 0.7s var(--ease-out);
 }
 
-.scene[data-active='true'] {
-  opacity: 1;
-}
-
-/* On a change of scene the ground row drops below the boards and the next one rises from them. */
-.scene .scene-front {
-  transform: translateY(150px);
-  transition: transform 0.75s var(--ease-fly);
-}
-
-.scene[data-active='true'] .scene-front {
-  transform: none;
-  transition-delay: 0.12s;
-}
-
-.scene-drift-far {
-  transform: translateX(calc(var(--mx) * -10px));
-  transition: transform 0.6s var(--ease-out);
-}
-
-.scene-drift-near {
-  transform: translateX(calc(var(--mx) * -26px));
-  transition: transform 0.6s var(--ease-out);
-}
-
-/* Curtain */
-.curtain {
-  position: absolute;
-  inset: 0;
-  z-index: 3;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: calc(var(--u) * 2);
-  padding-top: var(--pelmet-h);
-  color: var(--curtain-ink);
-  background:
-    linear-gradient(to top, var(--curtain-deep) 0 12px, transparent 12px),
-    repeating-linear-gradient(90deg, var(--curtain) 0 42px, var(--curtain-deep) 42px 44px, var(--curtain) 44px 58px, #b93a35 58px 59px);
-  transform: translateY(-102%);
-  transition: transform 1s var(--ease-fly);
-}
-
-.opening[data-curtain='down'] .curtain {
-  transform: none;
-  transition-duration: 0.9s;
-}
-
-.monogram {
-  display: grid;
-  place-items: center;
-  width: calc(var(--u) * 8);
-  height: calc(var(--u) * 8);
-  border: 1px solid currentColor;
-  border-radius: 50%;
-  font-family: var(--stage-face);
-  font-size: 30px;
-  font-weight: 600;
-  line-height: 1;
-  padding-bottom: 2px;
-}
-
-.curtain-note {
-  font-family: var(--bill-face);
-  font-size: 11px;
-  font-weight: 600;
-  font-stretch: 100%;
-  letter-spacing: 0.24em;
-  text-transform: uppercase;
-  opacity: 0;
-  transition: opacity 0.4s ease;
-}
-
-.opening[data-thinking='true'] .curtain-note {
-  opacity: 1;
-  transition-delay: 0.7s;
-  animation: breathe 2.4s ease-in-out 0.7s infinite;
-}
-
-/* Drapes */
-.drape {
-  position: absolute;
-  top: 0;
-  z-index: 4;
-  width: calc(var(--drape-w) + 14px);
-  height: 100%;
-  transition: transform 0.6s var(--ease-out);
-}
-
-.drape--left {
-  left: -14px;
-  transform: translateX(calc(var(--mx) * 12px));
-}
-
-.drape--right {
-  right: -14px;
-  transform: scaleX(-1) translateX(calc(var(--mx) * -12px));
-}
-
-.drape-cloth {
-  fill: var(--curtain);
-}
-
-.drape-pleats path {
-  fill: none;
-  stroke: var(--curtain-deep);
-  stroke-width: 1.5;
-  vector-effect: non-scaling-stroke;
-}
-
-.drape-tie {
-  fill: var(--curtain-deep);
-}
-
-/* Pelmet: a straight band with a scalloped hem, cut by a mask so the scallops stay round at any width. */
-.pelmet {
-  position: absolute;
-  z-index: 6;
-  top: 0;
-  left: -14px;
-  right: -14px;
-  height: calc(var(--pelmet-h) + var(--scallop));
-  background:
-    linear-gradient(to bottom, transparent calc(var(--pelmet-h) - 6px), var(--curtain-deep) calc(var(--pelmet-h) - 6px) calc(var(--pelmet-h) - 4px), transparent calc(var(--pelmet-h) - 4px)),
-    var(--curtain);
-  -webkit-mask:
-    linear-gradient(#000 0 0) top / 100% var(--pelmet-h) no-repeat,
-    radial-gradient(circle at 50% 0, #000 calc(var(--scallop) - 0.5px), transparent var(--scallop)) bottom / calc(var(--scallop) * 2) var(--scallop) repeat-x;
-  mask:
-    linear-gradient(#000 0 0) top / 100% var(--pelmet-h) no-repeat,
-    radial-gradient(circle at 50% 0, #000 calc(var(--scallop) - 0.5px), transparent var(--scallop)) bottom / calc(var(--scallop) * 2) var(--scallop) repeat-x;
-  transform: translateX(calc(var(--mx) * 6px));
-  transition: transform 0.6s var(--ease-out);
-}
-
-/* Paper grain: the flats are painted card, not pixels. */
-.grain {
-  position: absolute;
-  inset: 0;
-  z-index: 7;
-  pointer-events: none;
-  opacity: 0.16;
-  mix-blend-mode: multiply;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.17 0 0 0 0 0.1 0 0 0 0 0.18 0 0 0 0.6 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-}
-
-/* Apron and footlights */
-.apron {
-  height: var(--apron-h);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: clamp(14px, 4.4%, 52px);
-}
-
-.apron i {
+.machine-canvas {
   display: block;
-  width: 16px;
-  height: 7px;
-  border-radius: 16px 16px 2px 2px;
-  background: var(--footlight);
-  box-shadow: 0 -2px 10px 1px rgb(255 205 110 / 0.6);
-  opacity: 0.82;
+  opacity: 0;
+  transform: perspective(1800px) rotateX(calc(var(--ty) * -2.2deg)) rotateY(calc(var(--tx) * 3deg));
+  transition: opacity 1.1s var(--ease-out), transform 0.6s var(--ease-out);
 }
 
-.opening[data-thinking='true'] + .apron i {
-  animation: chase 1.6s ease-in-out infinite;
-  animation-delay: calc(var(--i) * 0.11s);
+.machine[data-ready='true'] .machine-canvas {
+  opacity: 1;
 }
 
-/* ---- The answer: a card lowered from the flies on two lines -------------------------------------- */
-
-.drop {
-  position: relative;
-  z-index: 5;
-  align-self: start;
-  justify-self: center;
-  width: min(580px, 100% - 2 * var(--drape-w) - 32px);
-  margin: calc(var(--pelmet-h) + 44px) 0 calc(var(--u) * 9);
-  background: var(--paper);
-  border: 1px solid var(--ink);
-  animation: lower 1.15s var(--ease-out) 0.35s both;
+.machine-poster {
+  display: none;
+  object-fit: contain;
+  filter: brightness(1.1) contrast(1.04);
 }
 
-.drop::before,
-.drop::after {
-  content: '';
-  position: absolute;
-  bottom: 100%;
-  width: 1px;
-  height: 200vh;
-  background: var(--ink);
+.machine[data-fallback='true'] .machine-poster {
+  display: block;
 }
 
-.drop::before {
-  left: 18%;
+.machine[data-fallback='true'] .machine-canvas {
+  display: none;
 }
 
-.drop::after {
-  right: 18%;
-}
-
-.drop-head {
-  display: flex;
-  justify-content: space-between;
-  gap: var(--u);
-  padding: 9px 14px 8px;
-  border-bottom: 1px solid var(--ink);
-  color: var(--ink-2);
-}
-
-.drop-question {
-  margin: calc(var(--u) * 2.5) calc(var(--u) * 3.5) 0;
-  font-size: 15px;
-  line-height: 1.5;
-  color: var(--ink-2);
-  text-align: center;
-  text-wrap: balance;
-}
-
-.drop-answer {
-  margin: calc(var(--u) * 1.5) calc(var(--u) * 3.5) calc(var(--u) * 3.5);
-  font-family: var(--stage-face);
-  font-size: clamp(19px, 0.6vw + 15px, 24px);
-  font-weight: 430;
-  line-height: 1.42;
-  text-align: center;
-  text-wrap: pretty;
-}
-
-.drop-answer strong {
-  font-weight: 650;
-}
-
-.caret {
-  display: inline-block;
-  width: 2px;
-  height: 0.95em;
-  margin-left: 3px;
-  vertical-align: -0.1em;
-  background: var(--curtain);
-  animation: blink 1s steps(2) infinite;
-}
-
-.drop-actions,
-.drop-share {
-  display: grid;
-  gap: 1px;
-  background: var(--ink);
-  border-top: 1px solid var(--ink);
-}
-
-.drop-actions {
-  grid-template-columns: repeat(auto-fit, minmax(76px, 1fr));
-  animation: fade 0.5s var(--ease-out) both;
-}
-
-.drop-actions button,
-.drop-share button {
-  background: var(--paper);
-  min-height: calc(var(--u) * 5.5);
-  padding: 0 var(--u);
-  transition: background-color 0.2s ease;
-}
-
-.drop-actions button:hover,
-.drop-share button:hover {
-  background: var(--scene-key);
-}
-
-.drop-actions button:focus-visible,
-.drop-share button:focus-visible {
-  outline-offset: -4px;
-}
-
-.drop-share {
-  grid-template-columns: 1fr auto;
-}
-
-.drop-share input {
-  min-width: 0;
-  border: 0;
-  background: var(--paper);
-  padding: 0 14px;
-  font-size: 13px;
-  color: var(--ink-2);
-  font-variant-numeric: tabular-nums;
-}
-
-.drop-share button {
-  padding: 0 calc(var(--u) * 2);
-}
-
-/* ---- Console: the prompter's box and the programme, joined to the stage -------------------------- */
+/* ---- Console: the input line and the program keys ----------------------------------------------- */
 
 .console {
   position: relative;
+  width: min(100% - 2 * var(--gutter), var(--console-w));
   background: var(--paper);
   border: 1px solid var(--ink);
-  border-top: 0;
 }
 
 .prompt {
@@ -639,7 +351,7 @@ a {
 .grow-wrap::after,
 .grow-wrap > textarea {
   grid-area: 1 / 1;
-  font-family: var(--bill-face);
+  font-family: var(--face);
   font-size: 18px;
   line-height: 1.45;
   padding: calc(var(--u) * 2) calc(var(--u) * 2.5);
@@ -653,7 +365,7 @@ a {
   resize: none;
   overflow: hidden;
   outline: none;
-  caret-color: var(--curtain);
+  caret-color: var(--tomato);
 }
 
 .grow-wrap > textarea::placeholder {
@@ -668,13 +380,11 @@ a {
 .ask {
   display: flex;
   align-items: center;
-  gap: var(--u);
+  gap: calc(var(--u) * 1.25);
   padding: 0 calc(var(--u) * 3);
-  background: var(--curtain);
+  background: var(--tomato);
   color: #fff;
-  font-family: var(--stage-face);
-  font-size: 18px;
-  font-weight: 600;
+  font-size: 11px;
   transition: background-color 0.2s ease, color 0.2s ease;
 }
 
@@ -700,7 +410,7 @@ a {
   outline-color: var(--ink);
 }
 
-/* Programme */
+/* Program keys */
 .programme {
   display: grid;
   grid-template-columns: 1fr auto;
@@ -708,78 +418,79 @@ a {
   background: var(--ink);
 }
 
-.voices {
+.programs {
   display: grid;
   grid-template-columns: repeat(5, 1fr);
   gap: 1px;
 }
 
-.voice {
+.program {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 4px;
+  gap: 3px;
   padding: calc(var(--u) * 1.5) calc(var(--u) * 2) calc(var(--u) * 1.75);
   background: var(--paper);
   text-align: left;
   transition: background-color 0.35s var(--ease-out);
 }
 
-.voice:hover {
-  background: color-mix(in srgb, var(--key) 40%, var(--paper));
+.program:hover {
+  background: var(--soft);
 }
 
-.voice[aria-checked='true'] {
-  background: var(--key);
+.program[aria-checked='true'] {
+  background: color-mix(in srgb, var(--lamp) 26%, var(--paper));
 }
 
-.voice:focus-visible {
+.program:focus-visible {
   outline-offset: -4px;
 }
 
-.voice-line {
+.program-top {
   display: flex;
   align-items: center;
   gap: var(--u);
+  margin-bottom: 2px;
 }
 
-.swatch {
-  display: inline-block;
-  width: 10px;
-  height: 10px;
-  flex: none;
-  background: var(--key);
+/* The lamp: unlit, a coloured cap in its bezel; lit, it glows. */
+.lamp {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--lamp) 45%, var(--paper));
   box-shadow: inset 0 0 0 1px var(--ink);
+  transition: background-color 0.3s ease, box-shadow 0.3s ease;
+}
+
+.program[aria-checked='true'] .lamp {
+  background: var(--lamp);
+  box-shadow: inset 0 0 0 1px var(--ink), 0 0 10px 2px color-mix(in srgb, var(--lamp) 80%, transparent);
 }
 
 .numeral {
   color: var(--ink-2);
-  min-width: 2.2em;
 }
 
-.voice[aria-checked='true'] .numeral {
-  color: var(--ink);
-}
-
-.voice-name {
+.program-name {
   font-size: 16px;
   font-weight: 600;
   line-height: 1.2;
 }
 
-.voice-scene {
-  font-family: var(--stage-face);
-  font-style: italic;
-  font-size: 14px;
-  line-height: 1.3;
+.program-line {
+  font-size: 13px;
+  line-height: 1.35;
   color: var(--ink-2);
 }
 
-.voice[aria-checked='true'] .voice-scene {
+.program[aria-checked='true'] .program-line,
+.program[aria-checked='true'] .numeral {
   color: var(--ink);
 }
 
-.runtime {
+.output {
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -788,18 +499,18 @@ a {
   background: var(--paper);
 }
 
-.runtime-label {
+.output-label {
   color: var(--ink-2);
 }
 
-.runtime-options {
+.output-options {
   display: flex;
   gap: 1px;
   background: var(--ink);
   border: 1px solid var(--ink);
 }
 
-.runtime-options button {
+.output-options button {
   flex: 1;
   min-height: 30px;
   padding: 0 12px;
@@ -807,22 +518,22 @@ a {
   transition: background-color 0.2s ease, color 0.2s ease;
 }
 
-.runtime-options button:hover {
+.output-options button:hover {
   background: var(--soft);
 }
 
-.runtime-options button[aria-checked='true'] {
+.output-options button[aria-checked='true'] {
   background: var(--ink);
   color: var(--paper);
 }
 
-.runtime-options button:focus-visible {
+.output-options button:focus-visible {
   outline-offset: -4px;
-  outline-color: var(--curtain);
+  outline-color: var(--tomato);
 }
 
-/* Box office: the toll after heavy use */
-.box-office {
+/* Calibration: the toll after heavy use */
+.calibrate {
   display: grid;
   grid-template-columns: 1fr 96px auto;
   gap: 1px;
@@ -831,11 +542,11 @@ a {
   animation: fade 0.4s var(--ease-out) both;
 }
 
-.box-office > * {
+.calibrate > * {
   background: var(--paper);
 }
 
-.box-office-text {
+.calibrate-text {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -844,12 +555,12 @@ a {
   font-size: 15px;
 }
 
-.box-office-label {
-  color: var(--curtain-deep);
+.calibrate-label {
+  color: var(--tomato);
   margin-right: var(--u);
 }
 
-.box-office input {
+.calibrate input {
   border: 0;
   padding: 0 14px;
   font-size: 16px;
@@ -857,105 +568,170 @@ a {
   outline-offset: -4px;
 }
 
-.box-office button {
+.calibrate button {
   padding: 0 calc(var(--u) * 2.5);
   background: var(--ink);
   color: var(--paper);
 }
 
-.box-office button:disabled {
+.calibrate button:disabled {
   background: var(--paper);
   color: var(--ink-2);
 }
 
-/* ---- Margin call-outs: the stage drawn as an elevation (wide screens only) ------------------------ */
+/* ---- The printout ------------------------------------------------------------------------------- */
 
-.callouts {
-  display: none;
+.tray {
+  width: min(100% - 2 * var(--gutter), 760px);
+  scroll-margin-top: calc(var(--u) * 3);
 }
 
-@media (min-width: 1320px) {
-  .callouts {
-    display: block;
-  }
+.printout {
+  margin-top: calc(var(--u) * 4);
+  animation: feed 1.1s var(--ease-out) both;
 }
 
-.callout {
-  position: absolute;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  color: var(--ink-2);
-  white-space: nowrap;
-  animation: fade 0.8s var(--ease-out) 1.4s both;
+/* Continuous stationery: tractor holes down both margins, perforations inside them, and green bars
+   two print lines deep, so the paper's rhythm and the type's rhythm are the same rhythm. */
+.paper {
+  --holes: 28px;
+  position: relative;
+  padding: var(--line) calc(var(--holes) + 22px) calc(var(--line) * 1.5);
+  border: 1px solid var(--ink);
+  border-top: 1px dashed var(--ink-2);
+  background:
+    radial-gradient(circle at 14px 13px, transparent 4px, var(--ink) 4px 5px, transparent 5.5px) left top / var(--holes) var(--line) repeat-y,
+    radial-gradient(circle at 14px 13px, transparent 4px, var(--ink) 4px 5px, transparent 5.5px) right top / var(--holes) var(--line) repeat-y,
+    linear-gradient(to bottom, var(--ink-2) 50%, transparent 0) var(--holes) 0 / 1px 6px repeat-y,
+    linear-gradient(to bottom, var(--ink-2) 50%, transparent 0) calc(100% - var(--holes)) 0 / 1px 6px repeat-y,
+    repeating-linear-gradient(to bottom, var(--paper) 0 calc(var(--line) * 2), var(--bar) calc(var(--line) * 2) calc(var(--line) * 4));
+  font-family: var(--dots);
+  font-weight: 800;
 }
 
-.callout b {
-  font-weight: 600;
-  color: var(--ink);
-  margin-left: 0.4em;
-}
-
-/* The leader: a hairline from the label into the part it names, ending in a dot. */
-.callout::after,
-.callout::before {
+/* The torn top edge where the sheet left the machine */
+.paper::before {
   content: '';
-  flex: none;
+  position: absolute;
+  left: -1px;
+  right: -1px;
+  top: -6px;
+  height: 7px;
+  background: var(--paper);
+  border-left: 1px solid var(--ink);
+  border-right: 1px solid var(--ink);
+  -webkit-mask: linear-gradient(-45deg, transparent 3px, #000 3.5px) 0 0 / 8px 7px repeat-x;
+  mask: linear-gradient(-45deg, transparent 3px, #000 3.5px) 0 0 / 8px 7px repeat-x;
 }
 
-.callout--left {
-  right: calc(100% - var(--reach));
+.paper-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 calc(var(--u) * 2);
+  font-size: 14px;
+  line-height: var(--line);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--ink-2);
 }
 
-.callout--left::after {
-  width: calc(var(--reach) + 36px);
-  height: 6px;
+.paper-question {
+  margin-top: var(--line);
+  font-size: 17px;
+  line-height: var(--line);
+  color: var(--ink-2);
+}
+
+.paper-answer {
+  margin-top: var(--line);
+  font-size: 22px;
+  line-height: var(--line);
+  letter-spacing: 0.01em;
+  text-wrap: pretty;
+}
+
+.paper-answer strong {
+  font-weight: 900;
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+}
+
+.print-head {
+  display: inline-block;
+  width: 0.62em;
+  height: 0.95em;
+  margin-left: 2px;
+  vertical-align: -0.12em;
+  background: var(--tomato);
+  animation: blink 0.8s steps(2) infinite;
+}
+
+.paper-end {
+  margin-top: var(--line);
+  font-size: 13px;
+  line-height: var(--line);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--ink-2);
+}
+
+.printout-keys,
+.printout-share {
+  display: grid;
+  gap: 1px;
   background: var(--ink);
-  -webkit-mask: radial-gradient(circle at right, #000 2.5px, transparent 3px) right / 6px 6px no-repeat, linear-gradient(#000 0 0) left center / calc(100% - 5px) 1px no-repeat;
-  mask: radial-gradient(circle at right, #000 2.5px, transparent 3px) right / 6px 6px no-repeat, linear-gradient(#000 0 0) left center / calc(100% - 5px) 1px no-repeat;
+  border: 1px solid var(--ink);
+  border-top: 0;
 }
 
-.callout--right {
-  left: calc(100% - var(--reach));
-  flex-direction: row-reverse;
+.printout-keys {
+  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+  animation: fade 0.5s var(--ease-out) both;
 }
 
-.callout--right::after {
-  width: calc(var(--reach) + 36px);
-  height: 6px;
-  background: var(--ink);
-  -webkit-mask: radial-gradient(circle at left, #000 2.5px, transparent 3px) left / 6px 6px no-repeat, linear-gradient(#000 0 0) right center / calc(100% - 5px) 1px no-repeat;
-  mask: radial-gradient(circle at left, #000 2.5px, transparent 3px) left / 6px 6px no-repeat, linear-gradient(#000 0 0) right center / calc(100% - 5px) 1px no-repeat;
+.printout-keys button,
+.printout-share button {
+  background: var(--paper);
+  min-height: calc(var(--u) * 5.5);
+  padding: 0 var(--u);
+  transition: background-color 0.2s ease;
 }
 
-/* Reaches are in px: call-outs only show from 1320px, where the theatre is always its full 1040px
-   (drapes about 85px wide), and a percentage inside the leader would resolve against the label. */
-.callout--frame {
-  --reach: 12px;
-  top: calc(var(--head-h) * 0.5 - 6px);
+.printout-keys button:hover,
+.printout-share button:hover {
+  background: color-mix(in srgb, var(--lamp) 30%, var(--paper));
 }
 
-.callout--drape {
-  --reach: 52px;
-  top: calc(var(--head-h) + (100% - var(--head-h) - var(--apron-h)) * 0.42);
+.printout-keys button:focus-visible,
+.printout-share button:focus-visible {
+  outline-offset: -4px;
 }
 
-.callout--backdrop {
-  --reach: 150px;
-  top: calc(var(--head-h) + (100% - var(--head-h) - var(--apron-h)) * 0.24);
+.printout-share {
+  grid-template-columns: 1fr auto;
 }
 
-.callout--lamps {
-  --reach: 196px;
-  bottom: calc(var(--apron-h) * 0.5 - 7px);
+.printout-share input {
+  min-width: 0;
+  border: 0;
+  background: var(--paper);
+  padding: 0 14px;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+
+.printout-share button {
+  padding: 0 calc(var(--u) * 2);
 }
 
 /* ---- Colophon ----------------------------------------------------------------------------------- */
 
 .colophon {
-  width: min(100% - 2 * var(--gutter), var(--theatre-w));
+  width: min(100% - 2 * var(--gutter), var(--console-w));
   margin: auto auto 0;
-  padding: calc(var(--u) * 3) 0 calc(var(--u) * 3);
+  padding: calc(var(--u) * 4) 0 calc(var(--u) * 3);
   display: flex;
   justify-content: space-between;
   gap: calc(var(--u) * 2);
@@ -973,13 +749,13 @@ a {
   background-size: 100% 1px;
 }
 
-/* ---- Past performances --------------------------------------------------------------------------- */
+/* ---- Printouts archive -------------------------------------------------------------------------- */
 
 .scrim {
   position: fixed;
   inset: 0;
   z-index: 90;
-  background: rgb(43 26 47 / 0.24);
+  background: rgb(19 48 44 / 0.22);
   animation: fade 0.25s ease both;
 }
 
@@ -1015,15 +791,15 @@ a {
 }
 
 .archive-head h2 {
-  font-family: var(--stage-face);
-  font-weight: 600;
-  font-size: 22px;
-  line-height: 1.2;
+  font-family: var(--engraved);
+  font-weight: 400;
+  font-size: 15px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
 }
 
 .archive-count {
   color: var(--ink-2);
-  font-variant-numeric: tabular-nums;
 }
 
 .archive-close {
@@ -1087,17 +863,20 @@ a {
   color: var(--ink-2);
 }
 
-.archive-meta .swatch {
-  margin-left: 4px;
+.swatch {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px var(--ink);
 }
 
 .archive-pin {
-  color: var(--curtain-deep);
+  color: var(--tomato);
 }
 
 .archive-date {
   margin-left: auto;
-  font-variant-numeric: tabular-nums;
 }
 
 .archive-q {
@@ -1107,9 +886,10 @@ a {
 }
 
 .archive-a {
-  font-family: var(--stage-face);
-  font-size: 14px;
-  line-height: 1.45;
+  font-family: var(--dots);
+  font-weight: 800;
+  font-size: 15px;
+  line-height: 1.35;
   color: var(--ink-2);
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -1139,7 +919,7 @@ a {
 
 .archive-actions button.danger:hover,
 .archive-foot button.danger:hover {
-  color: var(--curtain-deep);
+  color: var(--tomato);
 }
 
 .archive-actions button:focus-visible {
@@ -1148,8 +928,6 @@ a {
 
 .archive-empty {
   padding: calc(var(--u) * 4) calc(var(--u) * 2.5);
-  font-family: var(--stage-face);
-  font-style: italic;
   color: var(--ink-2);
 }
 
@@ -1162,7 +940,7 @@ a {
   padding: 6px 0;
 }
 
-/* ---- Ticket (confirmations) ---------------------------------------------------------------------- */
+/* ---- Slip (confirmations) ----------------------------------------------------------------------- */
 
 .ticket {
   position: fixed;
@@ -1170,8 +948,10 @@ a {
   bottom: calc(var(--u) * 3);
   z-index: 200;
   display: flex;
-  align-items: stretch;
+  align-items: center;
+  gap: calc(var(--u) * 1.5);
   max-width: calc(100vw - 32px);
+  padding: 12px 18px;
   background: var(--paper);
   border: 1px solid var(--ink);
   transform: translateX(-50%);
@@ -1179,27 +959,14 @@ a {
   pointer-events: none;
 }
 
-.ticket-stub {
-  display: grid;
-  place-items: center;
-  padding: 0 14px;
-  background: var(--scene-key);
-  border-right: 1px dashed var(--ink);
-  writing-mode: vertical-rl;
-  transform: rotate(180deg);
-  font-size: 9px;
-}
-
 .ticket-text {
-  padding: 14px 22px;
-  font-family: var(--stage-face);
-  font-style: italic;
-  font-size: 17px;
-  line-height: 1.4;
-  white-space: pre-line;
+  font-family: var(--dots);
+  font-weight: 800;
+  font-size: 16px;
+  line-height: 1.3;
 }
 
-/* ---- The interval (snake) ------------------------------------------------------------------------ */
+/* ---- Snake -------------------------------------------------------------------------------------- */
 
 .interval {
   min-height: 100svh;
@@ -1222,9 +989,11 @@ a {
 }
 
 .interval-head h1 {
-  font-family: var(--stage-face);
-  font-weight: 600;
-  font-size: 26px;
+  font-family: var(--engraved);
+  font-weight: 400;
+  font-size: 18px;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
 }
 
 .interval-head p {
@@ -1234,8 +1003,11 @@ a {
 }
 
 .interval-head b {
+  font-family: var(--dots);
+  font-size: 15px;
+  font-weight: 800;
   color: var(--ink);
-  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
 }
 
 .interval-board {
@@ -1256,11 +1028,11 @@ a {
 }
 
 .interval-board .head {
-  background: var(--curtain);
+  background: var(--tomato);
 }
 
 .interval-board .food {
-  background: var(--scene-key);
+  background: var(--mint);
   box-shadow: inset 0 0 0 1px var(--ink);
   border-radius: 50%;
 }
@@ -1276,9 +1048,9 @@ a {
 }
 
 .interval-over p {
-  font-family: var(--stage-face);
-  font-size: 24px;
-  font-weight: 600;
+  font-family: var(--dots);
+  font-weight: 800;
+  font-size: 26px;
 }
 
 .interval-over div {
@@ -1305,13 +1077,8 @@ a {
 
 @media (max-width: 760px) {
   :root {
-    --head-h: 58px;
-    --frame: 8px;
-    --apron-h: 24px;
-    --stage-h: clamp(230px, 66vw, 360px);
-    --drape-w: 9%;
-    --pelmet-h: 20px;
-    --scallop: 9px;
+    --machine-h: clamp(240px, 76vw, 420px);
+    --line: 24px;
   }
 
   .strip {
@@ -1326,38 +1093,12 @@ a {
     padding: 0 calc(var(--u) * 2);
   }
 
-  .theatre {
-    margin-top: calc(var(--u) * 2);
+  .nameplate {
+    margin-top: calc(var(--u) * 2.5);
   }
 
-  .billing {
-    font-size: 9.5px;
-    letter-spacing: 0.2em;
-  }
-
-  .apron i {
-    width: 10px;
-    height: 5px;
-  }
-
-  .drop {
-    width: calc(100% - 20px);
-    margin-top: calc(var(--pelmet-h) + 30px);
-    margin-bottom: calc(var(--u) * 5);
-  }
-
-  .drop-question {
-    margin-inline: calc(var(--u) * 2);
-    font-size: 14px;
-  }
-
-  .drop-answer {
-    margin-inline: calc(var(--u) * 2);
-    font-size: 18px;
-  }
-
-  .drop-actions {
-    grid-template-columns: repeat(3, 1fr);
+  .nameplate p {
+    font-size: 8.5px;
   }
 
   .grow-wrap::after,
@@ -1374,82 +1115,80 @@ a {
     grid-template-columns: 1fr;
   }
 
-  .voice {
+  .program {
     align-items: center;
     padding: calc(var(--u) * 1.25) 4px calc(var(--u) * 1.5);
     gap: 2px;
   }
 
-  .voice-line {
+  .program-top {
     flex-direction: column;
-    gap: 4px;
+    gap: 5px;
   }
 
-  .numeral {
-    min-width: 0;
-  }
-
-  .voice-name {
+  .program-name {
     font-size: 14px;
   }
 
-  .voice-scene {
+  .program-line {
     display: none;
   }
 
-  .runtime {
+  .output {
     flex-direction: row;
     align-items: center;
     justify-content: space-between;
   }
 
-  .runtime-options {
+  .output-options {
     flex: 0 1 220px;
   }
 
-  .box-office {
+  .calibrate {
     grid-template-columns: 1fr auto;
   }
 
-  .box-office-text {
+  .calibrate-text {
     grid-column: 1 / -1;
+  }
+
+  .paper {
+    --holes: 20px;
+    padding-inline: calc(var(--holes) + 14px);
+  }
+
+  .paper-head {
+    font-size: 12px;
+  }
+
+  .paper-question {
+    font-size: 15px;
+  }
+
+  .paper-answer {
+    font-size: 19px;
   }
 
   .colophon {
     flex-direction: column;
     gap: 6px;
-    padding-top: calc(var(--u) * 2.5);
   }
 }
 
 /* ---- Motion ------------------------------------------------------------------------------------- */
 
-@keyframes lower {
-  0% {
-    transform: translateY(calc(-100% - 160px));
+@keyframes feed {
+  from {
+    clip-path: inset(0 0 100% 0);
+    transform: translateY(-18px);
   }
-  72% {
-    transform: translateY(7px);
-  }
-  88% {
-    transform: translateY(-2px);
-  }
-  100% {
+  to {
+    clip-path: inset(0 0 -20px 0);
     transform: none;
   }
 }
 
-@keyframes chase {
-  0%,
-  100% {
-    opacity: 0.35;
-  }
-  50% {
-    opacity: 1;
-  }
-}
-
-@keyframes breathe {
+@keyframes led {
   0%,
   100% {
     opacity: 1;
@@ -1509,7 +1248,7 @@ a {
   }
 }
 
-/* Reduced motion: the curtain is simply up or down, the card simply there, nothing ambient. */
+/* Reduced motion: the machine is drawn still, the paper is simply there. */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

@@ -11,15 +11,15 @@ interface BoxOfficeProps {
 export function BoxOffice({ challenge, answer, onAnswer, onSubmit }: BoxOfficeProps) {
   return (
     <form
-      className="box-office"
+      className="calibrate"
       onSubmit={(e) => {
         e.preventDefault();
         if (answer) onSubmit();
       }}
     >
-      <p className="box-office-text">
-        <span className="box-office-label">Box office</span>
-        One sum before the next performance: <b>{challenge.question} = ?</b>
+      <p className="calibrate-text">
+        <span className="calibrate-label">Calibration</span>
+        The machine asks one sum before the next question: <b>{challenge.question} = ?</b>
       </p>
       <input
         type="number"
@@ -31,7 +31,7 @@ export function BoxOffice({ challenge, answer, onAnswer, onSubmit }: BoxOfficePr
         onChange={(e) => onAnswer(e.target.value)}
       />
       <button type="submit" disabled={!answer}>
-        Admit
+        Enter
       </button>
     </form>
   );

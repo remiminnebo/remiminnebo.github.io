@@ -10,12 +10,12 @@ import {
   type LengthPref,
   type Tone,
 } from './lib/api.ts';
-import { SCENES } from './lib/scenes.ts';
+import { PROGRAMS } from './lib/programs.ts';
 import { updateMetaTags } from './lib/meta.ts';
 import { nextPerformanceNumber, useHistory, type HistoryItem } from './hooks/useHistory.ts';
 import { Strip } from './components/Strip.tsx';
-import { Stage } from './components/Stage.tsx';
-import { AnswerCard } from './components/AnswerCard.tsx';
+import { Machine, type MachinePhase } from './components/Machine.tsx';
+import { Printout } from './components/Printout.tsx';
 import { PromptBox } from './components/PromptBox.tsx';
 import { Programme } from './components/Programme.tsx';
 import { BoxOffice } from './components/BoxOffice.tsx';
@@ -23,17 +23,16 @@ import { HistoryPanel } from './components/HistoryPanel.tsx';
 import { Ticket } from './components/Ticket.tsx';
 import { SnakeGame } from './components/SnakeGame.tsx';
 
-type Phase = 'idle' | 'thinking' | 'streaming' | 'done';
-
-/** How long the curtain takes to fall; it never rises again before it has landed. */
-const CURTAIN_FALL_MS = 950;
-/** The house waits this long before the first curtain rises. */
-const OVERTURE_MS = 450;
+/**
+ * However fast the API answers, the machine thinks for at least this long: long enough for the
+ * scan to cross the cabinet and the spirit to rise in the window.
+ */
+const THINK_MIN_MS = 1700;
 
 const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const wait = (ms: number) => new Promise<void>((resolve) => window.setTimeout(resolve, ms));
 
-/** `?voice=stoic` opens the theatre on that scene. */
+/** `?voice=stoic` opens the machine on that program. */
 function initialTone(): Tone {
   const voice = new URLSearchParams(window.location.search).get('voice');
   return voice && (TONES as string[]).includes(voice) ? (voice as Tone) : 'zen';
@@ -46,7 +45,7 @@ function App() {
   const [answerTone, setAnswerTone] = useState<Tone>('zen');
   const [answerNo, setAnswerNo] = useState<number | null>(null);
   const [failed, setFailed] = useState(false);
-  const [phase, setPhase] = useState<Phase>('idle');
+  const [phase, setPhase] = useState<MachinePhase>('idle');
   const [tone, setTone] = useState<Tone>(initialTone);
   const [length, setLength] = useState<LengthPref>('auto');
   const [challenge, setChallenge] = useState<Challenge | null>(null);
@@ -55,23 +54,16 @@ function App() {
   const [pulse, setPulse] = useState(0);
   const [notice, setNotice] = useState<{ id: number; text: string } | null>(null);
   const [showSnake, setShowSnake] = useState(false);
-  const [raised, setRaised] = useState(reducedMotion);
   const shareIdRef = useRef<string | null>(null);
   const noticeTimer = useRef(0);
   const archiveButton = useRef<HTMLButtonElement>(null);
+  const printoutRef = useRef<HTMLDivElement>(null);
   const history = useHistory();
 
   const busy = phase === 'thinking' || phase === 'streaming';
-  const scene = SCENES[tone];
+  const program = PROGRAMS[tone];
 
-  // The overture: the curtain is down when the page opens and rises once.
-  useEffect(() => {
-    if (raised) return;
-    const timer = window.setTimeout(() => setRaised(true), OVERTURE_MS);
-    return () => window.clearTimeout(timer);
-  }, [raised]);
-
-  // A shared answer from ?share=<uuid> opens on the stage.
+  // A shared answer from ?share=<uuid> prints on arrival.
   useEffect(() => {
     const shareId = new URLSearchParams(window.location.search).get('share');
     if (!shareId) return;
@@ -87,9 +79,20 @@ function App() {
         window.history.replaceState({}, document.title, window.location.pathname);
       })
       .catch(() => {
-        // a broken share link just opens the empty stage
+        // a broken share link just opens the idle machine
       });
   }, []);
+
+  // When the printer starts, bring the paper into view.
+  useEffect(() => {
+    if (phase !== 'streaming') return;
+    const el = printoutRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    if (rect.top > window.innerHeight - 160) {
+      el.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'start' });
+    }
+  }, [phase]);
 
   const notify = (text: string) => {
     window.clearTimeout(noticeTimer.current);
@@ -100,7 +103,7 @@ function App() {
   const copyText = async (text: string) => {
     try {
       await navigator.clipboard.writeText(text);
-      notify('Copied.\nThe lines are yours.');
+      notify('Copied. The printout is yours.');
     } catch {
       window.prompt('Copy this:', text);
     }
@@ -135,12 +138,11 @@ function App() {
     setPhase('thinking');
     shareIdRef.current = null;
 
-    // The curtain must land before it rises on the answer, however fast the
-    // answer arrives; text that streams in meanwhile waits behind it.
-    let landed = false;
+    // Text that streams in before the minimum think has passed waits for it.
+    let thought = false;
     let hasText = false;
-    const curtain = wait(reducedMotion() ? 0 : CURTAIN_FALL_MS).then(() => {
-      landed = true;
+    const thinking = wait(reducedMotion() ? 0 : THINK_MIN_MS).then(() => {
+      thought = true;
       if (hasText) setPhase((p) => (p === 'thinking' ? 'streaming' : p));
     });
 
@@ -154,10 +156,10 @@ function App() {
         onChunk: (full) => {
           setAnswer(full);
           hasText = true;
-          if (landed) setPhase((p) => (p === 'thinking' ? 'streaming' : p));
+          if (thought) setPhase((p) => (p === 'thinking' ? 'streaming' : p));
         },
       });
-      await curtain;
+      await thinking;
       const no = nextPerformanceNumber(history.items.length);
       setChallenge(null);
       setChallengeAnswer('');
@@ -167,7 +169,7 @@ function App() {
       history.add(message, result, tone, no);
       updateMetaTags(message, result, null);
     } catch (error) {
-      await curtain;
+      await thinking;
       if (error instanceof ChallengeRequiredError) {
         setChallenge(error.challenge);
         setPhase('idle');
@@ -183,7 +185,7 @@ function App() {
   useEffect(() => {
     if (!import.meta.env.DEV) return;
     const ask = new URLSearchParams(window.location.search).get('ask');
-    if (ask) window.setTimeout(() => handleSend(ask), OVERTURE_MS + 900);
+    if (ask) window.setTimeout(() => handleSend(ask), 900);
     // run once on arrival
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -212,43 +214,23 @@ function App() {
   }
 
   return (
-    <div className="house" style={{ '--scene-key': scene.key } as CSSProperties}>
-      <div className="house-lights" data-dim={busy} aria-hidden="true" />
-
+    <div className="house" style={{ '--lamp': program.lamp } as CSSProperties}>
       <Strip
         ref={archiveButton}
-        scene={scene}
+        program={program}
+        status={busy ? 'working' : phase === 'done' ? 'printed' : 'ready'}
         count={history.items.length}
         historyOpen={historyOpen}
         onHistory={() => (historyOpen ? closeHistory() : setHistoryOpen(true))}
       />
 
-      <main className="theatre">
-        <Stage tone={tone} curtainDown={!raised || phase === 'thinking'} thinking={phase === 'thinking'} pulse={pulse}>
-          {answer && (phase === 'streaming' || phase === 'done') && (
-            <AnswerCard
-              key={`${question}|${answerNo ?? 'shared'}`}
-              no={answerNo}
-              scene={SCENES[answerTone]}
-              question={question}
-              answer={answer}
-              streaming={phase === 'streaming'}
-              failed={failed}
-              onCopy={() => copyText(answer)}
-              onVote={async (vote) => {
-                notify(vote === 'up' ? 'Bravo received.\nThe company bows.' : 'Noted.\nThe company will rehearse.');
-                const id = await ensureShareId();
-                if (id) sendFeedback(id, vote);
-              }}
-              onShare={async () => {
-                const id = await ensureShareId();
-                return id ? `https://minnebo-ai.vercel.app/api/redirect?share=${id}` : null;
-              }}
-              onEncore={() => handleSend(question)}
-              onNotice={notify}
-            />
-          )}
-        </Stage>
+      <main className="room">
+        <header className="nameplate">
+          <h1>Minnebo</h1>
+          <p>Oracle machine · Model V · Five programs</p>
+        </header>
+
+        <Machine phase={phase} tone={tone} input={input} answer={answer} pulse={pulse} no={answerNo} />
 
         <section className="console" aria-label="Ask a question">
           <PromptBox
@@ -270,15 +252,41 @@ function App() {
           )}
           <Programme tone={tone} length={length} onTone={setTone} onLength={setLength} />
         </section>
+
+        <div className="tray" ref={printoutRef}>
+          {answer && (phase === 'streaming' || phase === 'done') && (
+            <Printout
+              key={`${question}|${answerNo ?? 'shared'}`}
+              no={answerNo}
+              program={PROGRAMS[answerTone]}
+              question={question}
+              answer={answer}
+              streaming={phase === 'streaming'}
+              failed={failed}
+              onCopy={() => copyText(answer)}
+              onVote={async (vote) => {
+                notify(vote === 'up' ? 'Noted. The machine hums.' : 'Noted. The machine will recalibrate.');
+                const id = await ensureShareId();
+                if (id) sendFeedback(id, vote);
+              }}
+              onShare={async () => {
+                const id = await ensureShareId();
+                return id ? `https://minnebo-ai.vercel.app/api/redirect?share=${id}` : null;
+              }}
+              onRerun={() => handleSend(question)}
+              onNotice={notify}
+            />
+          )}
+        </div>
       </main>
 
       <footer className="colophon">
-        <a href="https://remi.minnebo.ai">A Remi Minnebo production</a>
-        <span>Set in Besley and Archivo</span>
+        <a href="https://remi.minnebo.ai">Designed and built by Remi Minnebo</a>
+        <span>Set in Michroma, Archivo and Doto</span>
       </footer>
 
       <p className="sr-only" aria-live="polite">
-        {phase === 'thinking' ? 'The curtain is down while the answer is prepared.' : phase === 'done' ? 'The answer is on stage.' : ''}
+        {phase === 'thinking' ? 'The machine is thinking.' : phase === 'done' ? 'The printout is ready.' : ''}
       </p>
 
       {historyOpen && (
