@@ -1,14 +1,20 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import type { Tone } from '../lib/api.ts';
 
 export interface HistoryItem {
   id: string;
   question: string;
   answer: string;
+  /** Voice the question was asked in; absent on items saved before the theatre. */
+  tone?: Tone;
+  /** Performance number shown on the card. */
+  no?: number;
   pinned?: boolean;
   ts: number;
 }
 
 const STORAGE_KEY = 'minnebo_history';
+const COUNTER_KEY = 'minnebo_performances';
 const MAX_ITEMS = 50;
 
 function load(): HistoryItem[] {
@@ -20,34 +26,48 @@ function load(): HistoryItem[] {
   }
 }
 
+/**
+ * The next performance number. Counts every question this browser has asked,
+ * so numbers keep rising after the archive is cleared.
+ */
+export function nextPerformanceNumber(fallback: number): number {
+  try {
+    const current = parseInt(localStorage.getItem(COUNTER_KEY) || '', 10);
+    const next = (Number.isFinite(current) ? current : fallback) + 1;
+    localStorage.setItem(COUNTER_KEY, String(next));
+    return next;
+  } catch {
+    return fallback + 1;
+  }
+}
+
 export function useHistory() {
   const [items, setItems] = useState<HistoryItem[]>(load);
 
-  const persist = (next: HistoryItem[]) => {
-    setItems(next);
+  useEffect(() => {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(next.slice(0, MAX_ITEMS)));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(items.slice(0, MAX_ITEMS)));
     } catch {
-      // storage full or unavailable; in-memory list still works
+      // storage full or unavailable; the in-memory list still works
     }
-  };
+  }, [items]);
 
-  const add = (question: string, answer: string) => {
-    const item: HistoryItem = {
-      id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-      question,
-      answer,
-      ts: Date.now(),
-    };
-    persist([item, ...items]);
-  };
+  // Updates are functional so an answer that lands after a long stream never
+  // restores items deleted while it was streaming.
+  const add = (question: string, answer: string, tone: Tone, no: number) =>
+    setItems((prev) =>
+      [
+        { id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, question, answer, tone, no, ts: Date.now() },
+        ...prev,
+      ].slice(0, MAX_ITEMS),
+    );
 
   const togglePin = (id: string) =>
-    persist(items.map((h) => (h.id === id ? { ...h, pinned: !h.pinned } : h)));
+    setItems((prev) => prev.map((h) => (h.id === id ? { ...h, pinned: !h.pinned } : h)));
 
-  const remove = (id: string) => persist(items.filter((h) => h.id !== id));
+  const remove = (id: string) => setItems((prev) => prev.filter((h) => h.id !== id));
 
-  const clear = () => persist([]);
+  const clear = () => setItems([]);
 
   /** Pinned first, then newest first, optionally filtered. */
   const sorted = (query = '') => {
@@ -56,10 +76,7 @@ export function useHistory() {
       .slice()
       .sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned) || b.ts - a.ts)
       .filter(
-        (item) =>
-          !q ||
-          item.question.toLowerCase().includes(q) ||
-          item.answer.toLowerCase().includes(q),
+        (item) => !q || item.question.toLowerCase().includes(q) || item.answer.toLowerCase().includes(q),
       );
   };
 
