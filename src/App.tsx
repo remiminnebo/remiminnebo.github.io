@@ -190,7 +190,7 @@ function App() {
               pulse={pulse}
               excited={phase === 'thinking' || phase === 'streaming'}
             />
-            <Wordmark />
+            <Wordmark excited={phase === 'thinking' || phase === 'streaming'} />
           </div>
 
           <ChatInput

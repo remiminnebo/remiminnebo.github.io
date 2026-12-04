@@ -32,6 +32,7 @@
     "typecheck": "tsc --noEmit",
     "predeploy": "npm run build:react",
     "deploy": "gh-pages -d dist",
-    "deploy:ci": "npm run build:react && gh-pages -d dist"
+    "deploy:ci": "npm run build:react && gh-pages -d dist",
+    "brand": "node scripts/brand.mjs"
   }
 }
