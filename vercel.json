@@ -8,14 +8,14 @@
     },
     "api/og-image.js": {
       "maxDuration": 5,
-      "includeFiles": "api/_fonts/**"
+      "includeFiles": "api/{_fonts,_assets}/**"
     },
     "api/redirect.js": {
       "maxDuration": 3
     },
     "api/og-image-png.js": {
       "maxDuration": 5,
-      "includeFiles": "api/_fonts/**"
+      "includeFiles": "api/{_fonts,_assets}/**"
     }
   },
   "routes": [

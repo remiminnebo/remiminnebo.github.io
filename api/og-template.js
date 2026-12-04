@@ -1,6 +1,7 @@
 // Shared Open Graph card renderer — matches the live minnebo.ai design:
-// warm paper, a luminous violet planet, and the bold-italic serif wordmark
-// in a white poster chip with the teal .AI block.
+// warm paper, the marbled planet, and the wordmark cut into it: heavy
+// lowercase letters that show the planet inverted where they cross it and
+// go black on the paper, with a tone-coloured dot.
 //
 // All text is rasterized to vector <path> outlines with opentype.js so the
 // card renders identically everywhere, including serverless environments
@@ -22,7 +23,19 @@ const FONTS = {
   serif: loadFont('serif-italic.woff'),
   sans: loadFont('sans-regular.woff'),
   sansBold: loadFont('sans-bold.woff'),
+  black: loadFont('sans-black.woff'),
 };
+
+// The planet, rendered from the site's own shader (see scripts/brand.mjs),
+// and its RGB inverse, which is what `difference` with white shows through
+// the letters. The disc fills PLANET_FILL of the image's width.
+const ASSET_DIR = path.join(process.cwd(), 'api', '_assets');
+const dataUri = (file) =>
+  `data:image/png;base64,${fs.readFileSync(path.join(ASSET_DIR, file)).toString('base64')}`;
+const PLANET = { img: dataUri('planet.png'), inv: dataUri('planet-inv.png') };
+export const PLANET_FILL = 1076 / 1200;
+
+const INK = '#0b0d13'; // white "difference" over the paper
 
 /** Measure a string's advance width at a given size (with optional tracking). */
 function measure(font, text, size, tracking = 0) {
@@ -70,18 +83,22 @@ function wrapToLines(str, font, size, maxWidth, maxLines, tracking = 0) {
   const words = String(str).replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, '').trim().split(/\s+/);
   const lines = [];
   let line = '';
+  let truncated = false;
   for (const word of words) {
     const trial = line ? line + ' ' + word : word;
     if (measure(font, trial, size, tracking) > maxWidth && line) {
       lines.push(line);
       line = word;
-      if (lines.length >= maxLines) break;
+      if (lines.length >= maxLines) { truncated = true; break; }
     } else {
       line = trial;
     }
   }
-  if (line && lines.length < maxLines) lines.push(line);
-  if (lines.length >= maxLines) {
+  if (line && !truncated) {
+    if (lines.length < maxLines) lines.push(line);
+    else truncated = true;
+  }
+  if (truncated) {
     let last = lines[maxLines - 1].replace(/[.,;:\s]*$/, '');
     while (last && measure(font, last + '…', size, tracking) > maxWidth) last = last.slice(0, -1);
     lines[maxLines - 1] = last + '…';
@@ -93,22 +110,62 @@ function wrapToLines(str, font, size, maxWidth, maxLines, tracking = 0) {
 // and its counters (e, o) from filling at librsvg's scanline precision.
 const SERIF_TRACK = 0.06;
 
-// Luminous planet art on a 200x200 canvas, scaled/positioned by the caller.
-function planet(cx, cy, r) {
-  const s = r / 100;
+/** The planet image placed so its disc has centre (cx, cy) and radius r. */
+function planetImage(href, cx, cy, r, extra = '') {
+  const w = (2 * r) / PLANET_FILL;
+  return `<image href="${href}" x="${cx - w / 2}" y="${cy - w / 2}" width="${w}" height="${w}" ${extra}/>`;
+}
+
+export function planet(cx, cy, r) {
+  return planetImage(PLANET.img, cx, cy, r);
+}
+
+/** Glyph outlines for a run, positioned with CSS-style tracking. */
+function glyphPaths(font, str, x, y, size, tracking) {
+  const scale = size / font.unitsPerEm;
+  const parts = [];
+  let cx = x;
+  for (const ch of str) {
+    const g = font.charToGlyph(ch);
+    const d = g.getPath(cx, y, size).toPathData(2);
+    if (d) parts.push(`<path d="${d}"/>`);
+    cx += g.advanceWidth * scale + tracking * size;
+  }
+  return { paths: parts.join(''), end: cx };
+}
+
+// Mirrors .wordmark / .wm-dot in src/styles/global.css (all in em).
+const WM = { track: -0.06, dotGap: 0.03 + 0.06, dot: 0.22, ring: 0.035, dotAfter: 0.07 };
+
+function wordmarkWidth(size) {
+  const f = FONTS.black;
+  const run = (str) =>
+    [...str].reduce((w, ch) => w + (f.charToGlyph(ch).advanceWidth / f.unitsPerEm + WM.track) * size, 0);
+  return run('minnebo') + (WM.dotGap + WM.dot + WM.dotAfter) * size + run('ai');
+}
+
+/**
+ * The wordmark, centred on cx with its baseline at y. Where it crosses the
+ * planet (centre pcx, pcy, radius pr) the letters show the inverted planet.
+ */
+export const wordmarkWidthFor = (size) => wordmarkWidth(size);
+
+export function wordmark(cx, y, size, { accent = '#12d7c6', planetAt = null, id = 'wm' } = {}) {
+  let x = cx - wordmarkWidth(size) / 2;
+  const a = glyphPaths(FONTS.black, 'minnebo', x, y, size, WM.track);
+  const dotR = (WM.dot / 2) * size;
+  const dotCx = a.end + WM.dotGap * size + dotR;
+  const b = glyphPaths(FONTS.black, 'ai', dotCx + dotR + WM.dotAfter * size, y, size, WM.track);
+  const glyphs = a.paths + b.paths;
+  const cut = planetAt
+    ? `<clipPath id="${id}">${glyphs}</clipPath>
+       ${planetImage(PLANET.inv, planetAt[0], planetAt[1], planetAt[2], `clip-path="url(#${id})"`)}`
+    : '';
   return `
-  <g transform="translate(${cx - r}, ${cy - r}) scale(${s})">
-    <circle cx="100" cy="100" r="94" fill="url(#ogBody)"/>
-    <g clip-path="url(#ogDisk)">
-      <path d="M6 128 Q40 96 78 132 T176 138" fill="none" stroke="#ff5a1e" stroke-width="6" stroke-linecap="round"/>
-      <path d="M30 170 Q78 138 116 172" fill="none" stroke="#ff8a2a" stroke-width="4.5" stroke-linecap="round"/>
-      <path d="M118 26 Q150 58 138 96" fill="none" stroke="#ff5a1e" stroke-width="4" stroke-linecap="round" opacity="0.85"/>
-      <ellipse cx="82" cy="132" rx="46" ry="20" fill="url(#ogGlow)"/>
-      <path d="M128 40 Q182 52 186 110 Q156 142 126 104 Q116 66 128 40Z" fill="#c9c2dd" opacity="0.5"/>
-      <ellipse cx="64" cy="58" rx="26" ry="16" fill="#ffffff" opacity="0.12"/>
-    </g>
-    <circle cx="100" cy="100" r="94" fill="none" stroke="#1a0a2e" stroke-width="4"/>
-  </g>`;
+  <g fill="${INK}">${glyphs}</g>
+  ${cut}
+  <circle cx="${dotCx}" cy="${y - dotR}" r="${dotR + WM.ring * size}" fill="#ffffff"/>
+  <circle cx="${dotCx}" cy="${y - dotR}" r="${dotR}" fill="${accent}"/>`;
 }
 
 /**
@@ -119,52 +176,25 @@ export function buildOgSvg({ question = '', answer = '', accent = '#12d7c6' } = 
   const hasQ = Boolean(question);
   const defs = `
   <defs>
-    <radialGradient id="ogBody" cx="38%" cy="34%" r="80%">
-      <stop offset="0%" stop-color="#d7c3ea"/>
-      <stop offset="32%" stop-color="#8a3fb0"/>
-      <stop offset="68%" stop-color="#5a1a86"/>
-      <stop offset="100%" stop-color="#2a0b46"/>
-    </radialGradient>
-    <radialGradient id="ogGlow" cx="50%" cy="50%" r="50%">
-      <stop offset="0%" stop-color="#ff8a2a" stop-opacity="0.9"/>
-      <stop offset="100%" stop-color="#ff8a2a" stop-opacity="0"/>
-    </radialGradient>
-    <clipPath id="ogDisk"><circle cx="100" cy="100" r="94"/></clipPath>
     <radialGradient id="ogHalo" cx="50%" cy="50%" r="50%">
-      <stop offset="0%" stop-color="#2a0b46" stop-opacity="0.16"/>
-      <stop offset="100%" stop-color="#2a0b46" stop-opacity="0"/>
+      <stop offset="0%" stop-color="#26124a" stop-opacity="0.22"/>
+      <stop offset="60%" stop-color="#26124a" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#26124a" stop-opacity="0"/>
     </radialGradient>
   </defs>`;
 
-  // wordmark chip — italic serif Minnebo + accent .AI block
-  const chip = (x, y, scale) => {
-    const w = 456 * scale, h = 96 * scale;
-    const aiX = 312 * scale, aiW = 102 * scale;
-    return `
-    <g transform="translate(${x}, ${y})">
-      <rect x="8" y="10" width="${w}" height="${h}" fill="#17161a"/>
-      <rect x="0" y="0" width="${w}" height="${h}" fill="#ffffff" stroke="#17161a" stroke-width="${4 * scale}"/>
-      ${text(FONTS.serif, 'Minnebo', 30 * scale, 68 * scale, 56 * scale, { tracking: SERIF_TRACK })}
-      <rect x="${aiX}" y="${26 * scale}" width="${aiW}" height="${46 * scale}" fill="${accent}"/>
-      ${text(FONTS.sansBold, '.AI', aiX + aiW / 2, 59 * scale, 30 * scale, { fill: '#000000', anchor: 'middle' })}
-    </g>`;
-  };
-
   if (!hasQ) {
-    // Default card: centered planet with the poster title on it.
-    const tagW = 300;
+    // Default card: the planet, with the wordmark cut across it — the same
+    // proportions as the site (type ≈ 0.24 × the disc's diameter).
+    const R = 238;
+    const size = 0.24 * 2 * R;
     return `
     <svg width="1200" height="630" xmlns="http://www.w3.org/2000/svg">
       ${defs}
       <rect width="1200" height="630" fill="#f4f2ec"/>
-      <ellipse cx="600" cy="300" rx="360" ry="330" fill="url(#ogHalo)"/>
-      ${planet(600, 285, 210)}
-      ${chip(372, 250, 1.0)}
-      <g transform="translate(${600 - tagW / 2}, 372)">
-        <rect x="6" y="7" width="${tagW}" height="46" fill="#17161a"/>
-        <rect x="0" y="0" width="${tagW}" height="46" fill="#ffffff" stroke="#17161a" stroke-width="3"/>
-        ${text(FONTS.serif, 'ask, and the flow answers', tagW / 2, 31, 22, { anchor: 'middle', tracking: SERIF_TRACK })}
-      </g>
+      <ellipse cx="600" cy="335" rx="420" ry="330" fill="url(#ogHalo)"/>
+      ${planet(600, 315, R)}
+      ${wordmark(600, 315 + size * 0.27, size, { accent, planetAt: [600, 315, R] })}
     </svg>`;
   }
 
@@ -184,12 +214,11 @@ export function buildOgSvg({ question = '', answer = '', accent = '#12d7c6' } = 
   <svg width="1200" height="630" xmlns="http://www.w3.org/2000/svg">
     ${defs}
     <rect width="1200" height="630" fill="#f4f2ec"/>
-    ${planet(1040, 150, 108)}
-    ${chip(96, 78, 0.62)}
-    <line x1="96" y1="196" x2="1104" y2="196" stroke="#17161a" stroke-opacity="0.14" stroke-width="2"/>
+    ${planet(1056, 112, 150)}
+    ${wordmark(96 + wordmarkWidthFor(64) / 2, 146, 64, { accent, planetAt: [1056, 112, 150] })}
+    <line x1="96" y1="196" x2="860" y2="196" stroke="#17161a" stroke-opacity="0.14" stroke-width="2"/>
     <rect x="96" y="230" width="6" height="${qLines.length * 52 - 8}" fill="${accent}"/>
     ${qMarkup}
     ${aMarkup}
-    ${text(FONTS.sansBold, 'minnebo.ai', 96, 590, 20)}
   </svg>`;
 }
