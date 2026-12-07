@@ -57,9 +57,11 @@ export function AnswerView({
   };
 
   return (
-    <div className="answer-wrap">
+    // One pane of glass holds the question, the answer and what can be done with it. The answer scrolls inside
+    // it when it is longer than the pane can be.
+    <div className="answer-wrap glass">
       <p className="q-echo">{question}</p>
-      <div className="answer-body">
+      <div className="answer-body" tabIndex={waiting ? -1 : 0}>
         {waiting ? (
           <span className="thinking" aria-label="Thinking">
             <span /><span /><span />

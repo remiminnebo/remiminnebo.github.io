@@ -65,6 +65,8 @@ export interface SkyProps {
   planet?: boolean;
   /** A selector for the heading whose word is cut into the planet. The sky paints its letters where the heading has them, and sets the class is-marked on html once it has, for the page to hide its own type. An empty child of the heading is painted as the word's dot, in the accent. Default '.wordmark'. */
   mark?: string;
+  /** A selector for what is made of glass: the sky lays a pane of clear glass under each such box (up to four), with the box's own rounded corners. Give the boxes no ground of their own, and cream words. Default '.glass'. */
+  glass?: string;
 }
 export declare function Sky(props: SkyProps): JSX.Element;
 `);

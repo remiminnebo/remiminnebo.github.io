@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { IconSend } from './icons.tsx';
 
 interface ChatInputProps {
   value: string;
@@ -16,7 +17,8 @@ export function ChatInput({ value, placeholder, onChange, onSend }: ChatInputPro
   }, []);
 
   return (
-    <div className="ask">
+    // The field is a pane of glass: the sky lays it (Sky.tsx), this is the box that says where.
+    <div className="ask glass">
       {/* the ::after of .grow-wrap mirrors the text to auto-size the textarea */}
       <div className="grow-wrap" data-value={value || placeholder}>
         <textarea
@@ -40,8 +42,9 @@ export function ChatInput({ value, placeholder, onChange, onSend }: ChatInputPro
         onClick={onSend}
         aria-label="Send question"
         title="Send"
+        tabIndex={value.trim() ? 0 : -1}
       >
-        →
+        <IconSend />
       </button>
     </div>
   );

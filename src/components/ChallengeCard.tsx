@@ -9,7 +9,7 @@ interface ChallengeCardProps {
 
 export function ChallengeCard({ challenge, answer, onAnswer, onSubmit }: ChallengeCardProps) {
   return (
-    <div className="challenge-card">
+    <div className="challenge-card glass">
       <p className="c-title">A toll at the gate.</p>
       <p className="c-q">Solve to continue: {challenge.question} = ?</p>
       <div className="c-row">

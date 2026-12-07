@@ -14,6 +14,13 @@ const base = (size: number) =>
     strokeLinejoin: 'round',
   }) as const;
 
+export const IconSend = ({ size = 18 }: IconProps) => (
+  <svg {...base(size)} strokeWidth={2.2} aria-hidden="true">
+    <path d="M12 19V5" />
+    <path d="m6 11 6-6 6 6" />
+  </svg>
+);
+
 export const IconCopy = ({ size = 16 }: IconProps) => (
   <svg {...base(size)} aria-hidden="true">
     <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />

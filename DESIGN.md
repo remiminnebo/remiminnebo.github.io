@@ -12,7 +12,7 @@ sand, and the system follows once that is settled.
 - The ground is the painted sky (`src/components/Sky.tsx`), made of `src/assets/palette.png`. Where it cannot be
   painted the ground is the flat `--sky`.
 - Words on the sky are cream with a soft shade, and the sky keeps the patch under the voices in shade.
-- The question and the answer are on paper, with ink. Panels and notices dim the sky, they do not whiten it.
+- Panels and notices dim the sky, they do not whiten it. The history and a notice are on paper, with ink.
 - With reduced motion each sky is painted once and nothing moves. No sound.
 
 ## What is its own
@@ -32,11 +32,24 @@ sand, and the system follows once that is settled.
 - **A sky for each voice**, none the colour of its own planet: zen hangs in the blue as painted, guide in a
   green sea, stoic in rust, sufi in violet, plain in a sky with next to no colour. They are `SKIES` in `Sky.tsx`.
   Choosing a voice paints its sky in from the planet outwards.
-- **Nothing moves when a question is sent.** The planet, the field and the voices are centred in the window by
-  themselves; the answer hangs under them (`.below`) and is no part of their height. The sheet for the answer is
-  there at once, with the question over it and three dots where the first line will be; the answer is written
-  onto that sheet and only grows downward. If the page is scrolled, what is under the question keeps its height
-  while a new answer is on its way. Nothing slides in.
+- **The question and the answer are on glass, not on paper.** The field and the answer are panes of clear glass
+  lying on the sand, and the sky paints them itself (`glass` in `Sky.tsx`; a box marked `.glass` says where a
+  pane lies and how round its corners are). Through the flat of a pane the sand is seen where it is, a little
+  calmer; at its rounded rim it is seen bent, with what lies just outside drawn in under the edge. The edge that
+  faces the planet catches its light, in the voice's colour, and the pane throws a soft shadow away from the
+  planet. Where something light lies under a pane (a cloud passing, the planet's edge under the field) the glass
+  is smoked there, by as much as the words need: cream on it never falls under 4.5 to 1. No blur is used, and no
+  white. Without WebGL a pane is dark glass by itself. The field lies across the foot of the planet, so the
+  planet's edge is seen through it.
+- **Where the answer is.** On a wide window (1200 px and wider, and wider than high) the answer stands beside the
+  planet, to its right and level with it, where it is always in view. On a narrow one the planet, the field and
+  the voices stand near the top and the answer is under them. One pane holds the question, the answer and what
+  can be done with it; it grows downward only, as far as the window reaches, and a longer answer scrolls inside
+  it, fading out at its foot.
+- **Nothing moves when a question is sent.** Where the planet, the field and the voices stand is worked out from
+  the window alone (`--orb`, `--top`), so nothing re-centres when the field grows a line or an answer comes; what
+  comes after a question (`.below`) is no part of their height. The pane for the answer is there at once, with
+  the question in it and three dots where the first line will be. Nothing slides in: a pane forms where it lies.
 - **Typing sends rings.** Every letter sends a ring of lit grains out from the planet. Asking sends a wave of new
   paint. While the oracle answers, the sky wheels faster.
 - **Type**: Inter for the interface, Instrument Serif italic for the question echoed above its answer.

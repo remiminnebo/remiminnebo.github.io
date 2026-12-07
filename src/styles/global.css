@@ -43,22 +43,40 @@ button:focus-visible, textarea:focus-visible, input:focus-visible {
   outline-offset: 2px;
 }
 
-/* ————— layout ————— */
+/* ————— layout —————
+   The planet, the field and the voices stand in the middle of the window. Where that is, is worked out from the
+   window alone, once: nothing here is centred on what it holds, so nothing moves when the field grows a line or
+   an answer comes. */
+:root {
+  /* The planet's box. Its disc takes nine tenths of it. */
+  --orb: clamp(240px, min(84vw, 40dvh), 600px);
+  /* How far the field lies over the foot of that box: its glass lies across the planet's edge. */
+  --lap: calc(var(--orb) * 0.15);
+  /* The planet, the field and the voices, with one line in the field. */
+  --voices: 30px;
+  --stage-h: calc(var(--orb) - var(--lap) + 54px + 24px + var(--voices));
+  /* Where they begin. On a narrow window, near the top: the answer is written under them. */
+  --top: clamp(16px, 5dvh, 56px);
+  --gap: clamp(28px, 3.2vw, 64px);
+}
+
 .page {
   min-height: 100dvh;
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
-  padding: 48px 24px;
+  justify-content: flex-start;
+  padding: var(--top) 20px 24px;
   position: relative;
 }
+
 
 .stage {
   width: min(640px, 100%);
   display: flex;
   flex-direction: column;
   align-items: center;
+  position: relative;
 }
 
 /* ————— hero: the planet ————— */
@@ -67,17 +85,13 @@ button:focus-visible, textarea:focus-visible, input:focus-visible {
   display: flex;
   flex-direction: column;
   align-items: center;
-  margin-bottom: 10px;
   animation: heroIn 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
 }
 
 .planet-canvas {
-  width: clamp(340px, 64vw, 600px);
-  height: clamp(340px, 64vw, 600px);
+  width: var(--orb);
+  height: var(--orb);
   display: block;
-  filter: drop-shadow(0 30px 55px rgba(38, 18, 70, 0.38)) drop-shadow(0 8px 20px rgba(38, 18, 70, 0.22));
-  transform: translate(calc(var(--mx, 0) * 10px), calc(var(--my, 0) * 8px));
-  transition: transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 /* What is there for a screen reader only: the page's heading. */
@@ -93,14 +107,35 @@ button:focus-visible, textarea:focus-visible, input:focus-visible {
   border: 0;
 }
 
+/* ————— glass —————
+   The field and the answer are panes of glass lying on the sand. The sky paints the glass itself (Sky.tsx: the
+   sand bent at its rim, its edge lit by the planet, its shadow); the box only says where it lies and how round
+   its corners are, and draws one hairline so its edge is crisp however coarsely the sky is painted. Where the
+   sky cannot be painted, the box is a pane of dark glass by itself. */
+.glass {
+  color: var(--on-sky);
+  background: transparent;
+  box-shadow: inset 0 0 0 1px rgb(244 233 216 / 0.12);
+  transition: box-shadow 0.25s ease;
+}
+
+html:not(.is-painted) .glass {
+  background: rgb(4 20 40 / 0.7);
+  box-shadow: inset 0 0 0 1px rgb(244 233 216 / 0.2), 0 14px 36px rgb(2 12 30 / 0.4), 0 2px 6px rgb(2 12 30 / 0.3);
+}
+
 /* ————— ask (input) ————— */
 .ask {
   width: min(560px, 100%);
-  margin-top: -108px;
+  margin-top: calc(var(--lap) * -1);
   position: relative;
   z-index: 3;
+  border-radius: 27px;
   animation: fadeUp 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) 0.15s both;
 }
+
+/* The field with the cursor in it: its edge takes the voice's colour. */
+.ask:focus-within { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 60%, transparent); }
 
 .grow-wrap {
   display: grid;
@@ -118,35 +153,29 @@ button:focus-visible, textarea:focus-visible, input:focus-visible {
 .grow-wrap > textarea {
   grid-area: 1 / 1;
   font-family: var(--sans);
-  font-size: 16px;
-  font-weight: 420;
-  line-height: 1.5;
-  padding: 14px 52px 14px 18px;
-  border: 1px solid transparent;
+  font-size: 17px;
+  font-weight: 440;
+  line-height: 26px;
+  padding: 14px 58px 14px 24px;
+  border: 0;
   margin: 0;
 }
 
 .grow-wrap > textarea {
-  background: var(--white);
-  border: 1px solid var(--hairline);
-  border-radius: 10px;
-  color: var(--text);
+  background: transparent;
+  border-radius: inherit;
+  color: var(--on-sky);
+  text-shadow: var(--on-glass-shade);
   caret-color: var(--accent);
   resize: none;
   overflow: hidden;
   outline: none;
   width: 100%;
-  box-shadow: 0 1px 2px rgba(23, 22, 26, 0.04);
-  transition: border-color 0.2s ease, box-shadow 0.2s ease;
-}
-
-.grow-wrap > textarea:focus {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
 }
 
 .grow-wrap > textarea::placeholder {
-  color: var(--text-faint);
+  color: var(--on-sky-dim);
+  opacity: 1;
 }
 
 .ask-line { display: none; }
@@ -154,27 +183,29 @@ button:focus-visible, textarea:focus-visible, input:focus-visible {
 .ask-hint {
   position: absolute;
   right: 8px;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 34px;
-  height: 34px;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--text-faint);
-  font-size: 17px;
+  bottom: 8px;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: #04121f;
   opacity: 0;
+  transform: scale(0.7);
+  pointer-events: none;
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: opacity 0.2s ease, background 0.2s ease, color 0.2s ease;
+  transition: opacity 0.2s ease, transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), filter 0.2s ease;
 }
 
-.ask-hint.visible { opacity: 1; }
-
-.ask-hint:hover {
-  background: var(--accent);
-  color: #000;
+.ask-hint.visible {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
 }
+
+.ask-hint:hover { filter: brightness(1.12); }
+.ask-hint:active { transform: scale(0.94); }
 
 /* ————— tone & length ————— */
 .tones {
@@ -221,21 +252,39 @@ button:focus-visible, textarea:focus-visible, input:focus-visible {
   user-select: none;
 }
 
-/* ————— under the question —————
-   What comes after a question (the toll, the answer) hangs under the stage and is no part of its height: so the
-   planet, the field and the voices are centred in the window by themselves, and stay exactly where they are when
-   an answer comes, grows or goes. The page still scrolls as far as the answer reaches. */
-.stage { position: relative; }
-
+/* ————— after a question —————
+   What comes after a question (the toll, the answer) is no part of the stage's height, so the planet, the field
+   and the voices stay exactly where they are when it comes, grows or goes. On a narrow window it hangs under
+   them. On a wide one it stands beside the planet, level with it, where there is room for it and it is always in
+   view. Either way it grows downward only, as far as the window reaches, and what is longer scrolls inside it. */
 .below {
   position: absolute;
-  top: 100%;
+  top: calc(100% + 26px);
   left: 0;
   right: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding-bottom: 48px;
+  gap: 16px;
+  max-height: max(190px, calc(100dvh - var(--top) - var(--stage-h) - 26px - 20px));
+}
+
+.below:empty { display: none; }
+
+@media (min-width: 1200px) and (min-aspect-ratio: 4/3) {
+  :root {
+    --orb: clamp(280px, min(42vw, 58dvh), 600px);
+    --top: max(20px, calc((100dvh - var(--stage-h)) / 2));
+  }
+
+  .below {
+    top: calc(var(--orb) * 0.13);
+    left: calc(50% + var(--orb) * 0.45 + var(--gap));
+    right: auto;
+    width: min(430px, calc(50vw - var(--orb) * 0.45 - var(--gap) - 32px));
+    align-items: stretch;
+    max-height: calc(100dvh - var(--top) - var(--orb) * 0.13 - 32px);
+  }
 }
 
 /* ————— thinking indicator: on the sheet, where the answer's first line will be ————— */
@@ -261,34 +310,55 @@ button:focus-visible, textarea:focus-visible, input:focus-visible {
 /* ————— answer ————— */
 .answer-wrap {
   width: min(620px, 100%);
-  margin-top: 40px;
-  animation: fadeIn 0.4s ease both; /* it fades in where it will stay: nothing slides */
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border-radius: 26px;
+  padding: 22px 26px 14px;
+  animation: fadeIn 0.45s ease both; /* it fades in where it will stay: nothing slides */
 }
 
 .q-echo {
   font-family: var(--serif);
   font-style: italic;
-  font-size: 16px;
-  color: var(--text-dim);
-  margin: 0 0 14px;
-  padding-left: 14px;
-  border-left: 2px solid var(--accent);
+  font-size: 20px;
+  line-height: 1.3;
+  color: var(--on-sky-dim);
+  text-shadow: var(--on-glass-shade);
+  text-wrap: balance;
+  margin: 0 0 12px;
 }
 
 .answer-body {
+  flex: 0 1 auto;
+  min-height: 1.7em;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgb(244 233 216 / 0.32) transparent;
   font-size: 17px;
-  line-height: 1.75;
-  color: var(--text);
-  font-weight: 410;
-  background: var(--white);
-  border: 1px solid var(--hairline);
-  border-radius: 12px;
-  padding: 22px 24px;
-  box-shadow: 0 1px 3px rgba(23, 22, 26, 0.05);
+  line-height: 1.7;
+  font-weight: 430;
+  color: var(--on-sky);
+  text-shadow: var(--on-glass-shade);
+  /* (Room for the ring that shows it has the keyboard, and for the scroll bar. And at its foot, a stretch where
+     a longer answer fades out, to show there is more of it below.) */
+  margin: 0 -10px;
+  padding: 0 10px 16px;
+  border-radius: 6px;
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 18px), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 18px), transparent);
 }
 
-.answer-body strong { font-weight: 650; }
+.answer-body:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.answer-body strong { font-weight: 680; }
 .answer-body em { font-style: italic; }
+.answer-body p { margin: 0 0 0.7em; }
+.answer-body p:last-child { margin-bottom: 0; }
 
 .stream-caret {
   display: inline-block;
@@ -304,20 +374,25 @@ button:focus-visible, textarea:focus-visible, input:focus-visible {
 /* ————— actions ————— */
 .actions {
   display: flex;
-  gap: 18px;
-  margin-top: 16px;
-  padding-left: 4px;
-  animation: fadeUp 0.35s ease both;
+  gap: 6px;
+  margin: 2px -8px 0;
+  padding-top: 8px;
+  border-top: 1px solid rgb(244 233 216 / 0.13);
+  animation: fadeIn 0.35s ease both;
 }
 
 .action-btn {
-  color: var(--text-faint);
+  color: var(--on-sky-dim);
   display: flex;
-  padding: 3px;
-  transition: color 0.2s ease;
+  padding: 9px;
+  border-radius: 50%;
+  transition: color 0.2s ease, background 0.2s ease;
 }
 
-.action-btn:hover { color: var(--accent); }
+.action-btn:hover {
+  color: var(--accent);
+  background: rgb(244 233 216 / 0.08);
+}
 
 /* ————— corner nav ————— */
 .corner-nav {
@@ -342,37 +417,42 @@ button:focus-visible, textarea:focus-visible, input:focus-visible {
 
 /* ————— share ————— */
 .share-card {
-  margin-top: 14px;
-  padding: 12px;
-  background: var(--white);
-  border: 1px solid var(--hairline);
-  border-radius: 10px;
-  box-shadow: 0 1px 3px rgba(23, 22, 26, 0.05);
+  margin: 6px 0 8px;
   display: flex;
   gap: 10px;
   align-items: center;
-  animation: fadeUp 0.3s ease both;
+  animation: fadeIn 0.3s ease both;
 }
 
-.share-card input {
-  flex: 1;
-  background: var(--paper);
-  border: 1px solid var(--hairline);
-  border-radius: 7px;
-  color: var(--text-dim);
-  font-family: var(--mono);
-  font-size: 12px;
-  padding: 9px 12px;
+.share-card input,
+.challenge-card input {
+  background: rgb(2 14 30 / 0.4);
+  border: 1px solid rgb(244 233 216 / 0.18);
+  border-radius: 999px;
+  color: var(--on-sky);
   outline: none;
   min-width: 0;
 }
 
+.share-card input {
+  flex: 1;
+  font-family: var(--mono);
+  font-size: 12px;
+  padding: 9px 14px;
+}
+
+.share-card input::placeholder,
+.challenge-card input::placeholder { color: var(--on-sky-dim); }
+
+.share-card input:focus,
+.challenge-card input:focus { border-color: var(--accent); }
+
 .share-copy {
   font-size: 12px;
-  font-weight: 550;
+  font-weight: 600;
   letter-spacing: 0.04em;
-  color: var(--text);
-  border: 1px solid var(--hairline);
+  color: var(--on-sky);
+  border: 1px solid rgb(244 233 216 / 0.3);
   border-radius: 999px;
   padding: 8px 16px;
   transition: border-color 0.2s ease, background 0.2s ease;
@@ -381,7 +461,14 @@ button:focus-visible, textarea:focus-visible, input:focus-visible {
 
 .share-copy:hover {
   border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+}
+
+.share-copy:disabled {
+  opacity: 0.45;
+  cursor: default;
+  border-color: rgb(244 233 216 / 0.3);
+  background: none;
 }
 
 /* ————— history panel ————— */
@@ -568,44 +655,36 @@ button:focus-visible, textarea:focus-visible, input:focus-visible {
 
 /* ————— challenge ————— */
 .challenge-card {
-  width: min(560px, 100%);
-  margin-top: 28px;
-  padding: 18px 20px;
-  background: var(--white);
-  border: 1px solid var(--hairline);
-  border-left: 3px solid var(--accent);
-  border-radius: 10px;
-  box-shadow: 0 1px 3px rgba(23, 22, 26, 0.05);
-  animation: fadeUp 0.3s ease both;
+  width: min(620px, 100%);
+  padding: 20px 26px 22px;
+  border-radius: 26px;
+  animation: fadeIn 0.35s ease both;
 }
 
 .challenge-card .c-title {
   font-family: var(--serif);
   font-style: italic;
-  font-size: 17px;
+  font-size: 20px;
+  line-height: 1.3;
+  color: var(--on-sky);
+  text-shadow: var(--on-glass-shade);
   margin: 0 0 4px;
 }
 
 .challenge-card .c-q {
-  color: var(--text-dim);
-  font-size: 14px;
-  margin: 0 0 12px;
+  color: var(--on-sky-dim);
+  text-shadow: var(--on-glass-shade);
+  font-size: 15px;
+  margin: 0 0 14px;
 }
 
 .challenge-card .c-row { display: flex; gap: 10px; }
 
 .challenge-card input {
-  width: 96px;
-  background: var(--paper);
-  border: 1px solid var(--hairline);
-  border-radius: 7px;
-  color: var(--text);
+  width: 104px;
   font-size: 15px;
-  padding: 8px 12px;
-  outline: none;
+  padding: 8px 14px;
 }
-
-.challenge-card input:focus { border-color: var(--accent); }
 
 /* ————— snake ————— */
 .snake-page {
@@ -698,16 +777,17 @@ button:focus-visible, textarea:focus-visible, input:focus-visible {
 
 /* ————— the painted sky —————
    The page's ground is a sky, painted dot by dot behind everything (src/components/Sky.tsx; the Painted
-   language, DESIGN.md). Paper is no longer the ground: it is what a thing you write on or read from is made
-   of (the question, the answer, the panels), and those keep their ink. What stands on the sky itself is cream,
-   small, and carries a soft shade of its own for where a cloud passes. Until the sky is painted, and where it
-   cannot be, the ground is its flat blue. */
+   language, DESIGN.md). What stands on the sky itself is cream, small, and carries a soft shade of its own for
+   where a cloud passes. The question and the answer are written on glass that lies on the sky, in cream too.
+   Paper is what the panels are made of (the history, a notice), and those keep their ink. Until the sky is
+   painted, and where it cannot be, the ground is its flat blue. */
 :root {
   --sky: #0b2f52;
   --cream: #f4e9d8;
   --on-sky: var(--cream);
   --on-sky-dim: rgb(244 233 216 / 0.74);
   --on-sky-shade: 0 0.03em 0.12em rgb(2 16 34 / 0.6), 0 0 0.6em rgb(2 16 34 / 0.5);
+  --on-glass-shade: 0 1px 2px rgb(2 12 30 / 0.55);
   --night: rgb(3 18 38 / 0.56);
 }
 
@@ -742,8 +822,6 @@ html:not(.is-painted) .planet-canvas {
 .corner-link,
 .tone-btn,
 .tone-sep,
-.q-echo,
-.action-btn,
 .snake-score,
 .snake-hint {
   color: var(--on-sky-dim);
@@ -754,25 +832,26 @@ html:not(.is-painted) .planet-canvas {
 .tone-btn:hover,
 .corner-link:hover,
 .corner-link.active,
-.tone-btn.active,
-.q-echo { color: var(--on-sky); }
-.action-btn:hover { color: var(--accent); }
+.tone-btn.active { color: var(--on-sky); }
 
-/* The question and the answer are written on paper. */
-.grow-wrap > textarea,
-.answer-body,
-.share-card,
-.challenge-card,
 .snake-board {
   border-color: transparent;
   box-shadow: 0 10px 34px rgb(2 12 30 / 0.34), 0 1px 3px rgb(2 12 30 / 0.3);
 }
 
-.grow-wrap > textarea,
-.answer-body { background: var(--paper); }
-
-.grow-wrap > textarea::placeholder { color: var(--text-dim); }
-
 /* A panel or a notice dims the sky, it does not whiten it. */
 .panel-scrim,
 .toast-scrim { background: var(--night); }
+
+/* On a phone the voices stand in two rows, and the field's letters are a little smaller so its one line fits. */
+@media (max-width: 520px) {
+  :root { --voices: 66px; }
+  .page { padding-inline: 16px; }
+  .tones { flex-direction: column; gap: 4px; }
+  .tone-sep { display: none; }
+  .grow-wrap::after,
+  .grow-wrap > textarea {
+    font-size: 16px;
+    padding: 14px 54px 14px 20px;
+  }
+}

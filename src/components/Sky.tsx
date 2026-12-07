@@ -30,6 +30,12 @@ import paletteUrl from '../assets/palette.png';
  * shows through, and where a letter goes on past the planet's edge it is set in the planet's palest sand.
  * minnebo.ai has no such word: its planet is whole.
  *
+ * And a page can lay glass on the sand (glass): whatever it marks so, the sky paints as a thick pane with rounded
+ * edges lying on it. Through the flat of a pane the sand is seen where it is, calmer and in shade enough for
+ * words to be read on it; through its rounded edge it is seen bent, from further in, as through the rim of a
+ * lens. The edge that faces the planet catches its light, and the pane throws a shadow away from it. Here the
+ * question and the answer are written on such panes.
+ *
  * WebGL, two programs, as on the portfolio: one keeps a small picture of the window (where it is stirred, how
  * much cloud, how lit, how light the blue), the other lays the grains from it. Without WebGL the page is the
  * sky's flat blue. With reduced motion it is laid once per voice and nothing moves.
@@ -40,6 +46,7 @@ const STEPS = 32; // its steps from dark to light, and its dabs at each
 const PUFFS = 64;
 const WAVES = 3;
 const RINGS = 4;
+const GLASSES = 4; // the panes of glass it can lay at once
 const MOST = 4e6; // the most canvas pixels it paints: sharp on a laptop's screen, without keeping its fans busy
 
 /** A voice's sky: whose painting's dabs, how far their colours are turned (radians), how bright, how strong. */
@@ -201,6 +208,8 @@ uniform vec4 uBodyNow;      // the planet's paint, as uNow is the sky's
 uniform vec4 uBodyNext[${WAVES}];
 uniform float uRinging;     // 1 while a ring is out
 uniform float uRing[${RINGS}];  // the rings a typed letter sends out: how many seconds ago each was sent; under 0, none
+uniform vec4 uGlass[${GLASSES}];   // each pane of glass lying on the sand: left, top, width, height (CSS px); no width, none
+uniform vec4 uGlassIs[${GLASSES}]; // its corners' radius (CSS px), and how far it has formed (0 to 1)
 
 
 const float COUNT = ${COUNT}.0;
@@ -316,6 +325,9 @@ float rings(vec2 at) {
   }
   return min(lit, 1.0);
 }
+
+// How much of a pane's flat lies over the point being painted (0 none, 1 all of it).
+float glassy;
 
 // The page at a point.
 //
@@ -467,23 +479,92 @@ vec3 sky(vec2 px, float edge) {
     // A face glints when it is turned just between the light and whoever looks: the clear grains most. A ring going out
     // sets them glinting as it passes.
     float clearness = fract(own.x * 13.7);
-    float glint = pow(max(dot(face, halfway), 0.0), 48.0) * (0.45 + 1.9 * clearness * clearness + 1.2 * ring);
+    // (Under glass the sand is calmer: it hardly glints, and its coarse grains stand out less.)
+    float glint = pow(max(dot(face, halfway), 0.0), 48.0) * (0.45 + 1.9 * clearness * clearness + 1.2 * ring) * (1.0 - 0.55 * glassy);
     c += (vec3(1.0, 0.97, 0.9) * 0.6 + c * 0.6) * glint;
     // A warm speck in the blue is a small one.
     cover *= 1.0 - (1.0 - cloud) * (1.0 - solid) * step(c.b, c.r + 0.03) * smoothstep(0.5, 0.62, reach);
-    col = mix(col, c, cover * mix(0.94, 0.98, max(cloud, solid)));
+    col = mix(col, c, cover * mix(0.94, 0.98, max(cloud, solid)) * (1.0 - 0.16 * glassy));
   }
   return col;
+}
+
+// A pane of glass at a point: how far the point is from the pane's edge (under 0, inside it), and which way is
+// out of it there. A pane is a box with round corners.
+float pane(vec2 at, vec4 box, float r, out vec2 n) {
+  vec2 mid = box.zw * 0.5;
+  vec2 p = at - box.xy - mid;
+  vec2 q = abs(p) - mid + r;
+  vec2 s = vec2(p.x < 0.0 ? -1.0 : 1.0, p.y < 0.0 ? -1.0 : 1.0);
+  n = (q.x > 0.0 && q.y > 0.0) ? normalize(q) * s : (q.x > q.y ? vec2(s.x, 0.0) : vec2(0.0, s.y));
+  return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
 }
 
 void main() {
   vec2 px = gl_FragCoord.xy / uScale;
   px.y = uRes.y - px.y;
-  for (int i = 0; i < ${WAVES}; i++) passing[i] = uWave[i].z < -1e5 ? -1e6 : (uWave[i].z - away(px, uWave[i])) / frayed(uWave[i].z);
-  vec3 col = sky(px, 0.75 / uScale);
+  // Glass. A pane lies on the sand as a thick slab with rounded edges. Through its flat the sand is seen where
+  // it is; through its rounded edge it is seen squeezed together, with what lies just outside the pane drawn in
+  // under its rim, the more so the nearer the edge: bent, as through the rim of a lens. Beside a pane, away from
+  // the planet, lies its shadow.
+  vec2 seen = px;       // where the sand shown at this point lies
+  vec2 lit = normalize(uOrb.xy - px + 0.001); // which way the planet is from here
+  float under = 0.0;    // how much glass is over this point
+  float flat_ = 0.0;    // 0 at a pane's edge, 1 where it is flat
+  float inner = 0.0;    // how far in from the edge, CSS px
+  vec2 outward = vec2(0.0);
+  float shadow = 0.0;
+  for (int i = 0; i < ${GLASSES}; i++) {
+    vec4 box = uGlass[i];
+    if (box.z < 1.0) continue;
+    float r = uGlassIs[i].x;
+    float formed = uGlassIs[i].y;
+    vec2 n;
+    float d = pane(px, box, r, n);
+    if (d < 0.0) {
+      float bevel = clamp(r * 0.62, 6.0, 16.0);
+      float t = clamp(-d / bevel, 0.0, 1.0);
+      seen = px + n * (1.0 - t) * (1.0 - t) * bevel * 1.5 * formed;
+      under = formed;
+      flat_ = t;
+      inner = -d;
+      outward = n;
+    } else {
+      shadow = max(shadow, formed * exp(-d / 15.0) * (0.25 + 0.75 * max(dot(n, -lit), 0.0)));
+    }
+  }
+  glassy = under * smoothstep(0.0, 1.0, flat_);
+  for (int i = 0; i < ${WAVES}; i++) passing[i] = uWave[i].z < -1e5 ? -1e6 : (uWave[i].z - away(seen, uWave[i])) / frayed(uWave[i].z);
+  vec3 col = sky(seen, 0.75 / uScale);
   // Round the small words, and only there, it is in shade, so they can be read.
   vec2 away_ = max(max(uWords.xy - px, px - uWords.zw), 0.0);
   col *= mix(0.56, 1.0, smoothstep(0.0, 1.0, length(away_) / (uDot * 20.0)));
+  col *= 1.0 - 0.5 * shadow * (1.0 - under);
+  if (under > 0.0) {
+    // The glass is clear where what lies under it is dark, as the sand of the sky is, and smoked where it is
+    // light: a cloud may pass under a pane, or the planet's edge lie under it, and the words on it can still be
+    // read. It is smoked by what lies there (a cloud, the planet), not grain by grain, so a cloud under glass is
+    // still a heap of grains; only a grain that would still be too light is held back by itself. And the glass
+    // has a faint bloom of its own, as glass has.
+    float body = under * smoothstep(0.0, 0.8, flat_);
+    vec4 there = look(seen);
+    float pale = max(smoothstep(0.12, 0.7, there.g * (1.0 - 0.85 * there.r)), uPlanet * (1.0 - smoothstep(0.96, 1.1, distance(seen, uOrb.xy) / uOrb.z)));
+    col *= mix(1.0, mix(0.94, 0.42, pale), body);
+    float lum = dot(col, vec3(0.299, 0.587, 0.114));
+    float held = lum < 0.28 ? lum : 0.28 + 0.14 * (1.0 - exp(-(lum - 0.28) / 0.14));
+    col *= mix(1.0, held / max(lum, 0.001), body);
+    col = mix(vec3(dot(col, vec3(0.299, 0.587, 0.114))), col, 1.0 + 0.3 * body);
+    col += vec3(0.62, 0.78, 1.0) * 0.03 * body;
+    // Its edge catches the planet's light where it faces the planet, and lets a little of it out again on the
+    // far side, just inside the edge.
+    float face = max(dot(outward, lit), 0.0);
+    float back = max(dot(outward, -lit), 0.0);
+    float line = 1.0 - smoothstep(0.0, 1.7, inner);
+    float rise = (1.0 - flat_) * (1.0 - flat_);
+    vec3 glow = mix(vec3(1.0, 0.96, 0.88), uAccent, 0.4);
+    float through = (inner - 4.5) / 2.6;
+    col += glow * under * (line * (0.1 + 0.8 * face * face) + rise * 0.17 * face + exp(-through * through) * 0.1 * back);
+  }
   gl_FragColor = vec4(col, 1.0);
 }`;
 
@@ -546,13 +627,15 @@ type Props = {
   planet?: boolean;
   /** The word cut into the planet: a selector for the heading whose letters it is. Here, the wordmark. */
   mark?: string;
+  /** What is made of glass: a selector for the boxes the sky lays panes under, up to four. Here, the field and the answer. */
+  glass?: string;
 };
 
-export function Sky({ voice, accent, pulse, excited, asked, subject = '.planet-canvas', disc = 0.9, words: small = '.tones', planet = true, mark = '.wordmark' }: Props) {
+export function Sky({ voice, accent, pulse, excited, asked, subject = '.planet-canvas', disc = 0.9, words: small = '.tones', planet = true, mark = '.wordmark', glass = '.glass' }: Props) {
   const surface = useRef<HTMLCanvasElement>(null);
-  const live = useRef({ voice, accent, excited, asked, subject, disc, small, planet, mark });
+  const live = useRef({ voice, accent, excited, asked, subject, disc, small, planet, mark, glass });
   const act = useRef<{ paint: (to: Look) => void; bump: () => void } | null>(null);
-  live.current = { voice, accent, excited, asked, subject, disc, small, planet, mark };
+  live.current = { voice, accent, excited, asked, subject, disc, small, planet, mark, glass };
 
   useEffect(() => act.current?.paint(lookOf(voice, asked, accent)), [voice, asked, accent]);
   useEffect(() => act.current?.bump(), [pulse]);
@@ -656,7 +739,30 @@ export function Sky({ voice, accent, pulse, excited, asked, subject = '.planet-c
       words = tones && tones.width ? [tones.left, tones.top, tones.right, tones.bottom] : [-1e4, -1e4, -1e4, -1e4];
       const heading = marked ? document.querySelector(live.current.mark)?.getBoundingClientRect() : null;
       markBox = heading && heading.width ? [heading.left, heading.top, heading.width, heading.height] : [0, 0, 0, 0];
+      // The panes of glass: where each box is now, how round its corners, and how long it has been there. A
+      // pane forms in half a second or so, where nothing is asked to keep still.
+      panes.fill(0);
+      paneIs.fill(0);
+      const at = performance.now();
+      let n = 0;
+      for (const box of document.querySelectorAll<HTMLElement>(live.current.glass)) {
+        if (n === GLASSES) break;
+        const is = box.getBoundingClientRect();
+        if (is.width < 2 || is.height < 2 || is.bottom < 0 || is.top > h) continue;
+        let known = laid.get(box);
+        if (!known || known.wide !== is.width) {
+          known = { since: known?.since ?? at, wide: is.width, round: parseFloat(getComputedStyle(box).borderTopLeftRadius) || 0 };
+          laid.set(box, known);
+        }
+        const age = calm ? 1 : Math.min(1, (at - known.since) / 550);
+        panes.set([is.left, is.top, is.width, is.height], n * 4);
+        paneIs.set([Math.min(known.round, is.width / 2, is.height / 2), 1 - (1 - age) ** 3, 0, 0], n * 4);
+        n++;
+      }
     };
+    const panes = new Float32Array(GLASSES * 4);
+    const paneIs = new Float32Array(GLASSES * 4);
+    const laid = new WeakMap<Element, { since: number; wide: number; round: number }>();
 
     // ---- What it is doing --------------------------------------------------------------------------------------
     let now = lookOf(live.current.voice, live.current.asked, live.current.accent); // what it looks like now
@@ -867,6 +973,8 @@ export function Sky({ voice, accent, pulse, excited, asked, subject = '.planet-c
       for (let i = 0; i < RINGS; i++) ringing[i] = rings[i] ?? -1;
       gl.uniform1fv(paint.u('uRing[0]'), ringing);
       gl.uniform1f(paint.u('uRinging'), rings.length ? 1 : 0);
+      gl.uniform4fv(paint.u('uGlass[0]'), panes);
+      gl.uniform4fv(paint.u('uGlassIs[0]'), paneIs);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     };
 
@@ -997,7 +1105,22 @@ export function Sky({ voice, accent, pulse, excited, asked, subject = '.planet-c
           rings = [...rings, 0].slice(-RINGS);
         },
       };
-      if (calm) return draw(0, 0);
+      if (calm) {
+        // Nothing moves. But a pane of glass may come, go or grow (an answer does): it is painted again then,
+        // and only then.
+        let before = '';
+        const watch = () => {
+          frameId = requestAnimationFrame(watch);
+          let boxes = '';
+          for (const box of document.querySelectorAll(live.current.glass)) {
+            const is = box.getBoundingClientRect();
+            boxes += `${Math.round(is.left)},${Math.round(is.top)},${Math.round(is.width)},${Math.round(is.height)};`;
+          }
+          if (boxes !== before) draw(0, 0);
+          before = boxes;
+        };
+        return watch();
+      }
       window.addEventListener('pointermove', move, { passive: true });
       window.addEventListener('pointerdown', move, { passive: true });
       last = performance.now();
