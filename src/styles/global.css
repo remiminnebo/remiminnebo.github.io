@@ -61,14 +61,14 @@ button:focus-visible, textarea:focus-visible, input:focus-visible {
   align-items: center;
 }
 
-/* ————— hero: the planet with the title block sitting on it ————— */
+/* ————— hero: the planet ————— */
 .hero {
   position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
   margin-bottom: 10px;
-  animation: heroIn 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; /* not "both": a held transform would cut the wordmark off from the paper */
+  animation: heroIn 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
 }
 
 .planet-canvas {
@@ -80,65 +80,17 @@ button:focus-visible, textarea:focus-visible, input:focus-visible {
   transition: transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
-.hero-type {
-  /* no transform / z-index here: the letters must blend with the planet,
-     so nothing between them and the canvas may start a stacking context */
+/* What is there for a screen reader only: the page's heading. */
+.unseen {
   position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  pointer-events: none;
-}
-
-/* ————— wordmark: one word cut into the planet ————— */
-.wordmark {
-  position: relative;
-  /* parallax by offset, not transform, to keep the blend alive */
-  left: calc(var(--mx, 0) * -22px);
-  top: calc(var(--my, 0) * -16px);
-  transition: left 0.35s cubic-bezier(0.2, 0.8, 0.2, 1), top 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
-  margin: 0;
-  display: flex;
-  align-items: baseline;
-  font-family: var(--sans);
-  font-weight: 900;
-  font-size: clamp(62px, 12.4vw, 128px);
-  letter-spacing: -0.06em;
-  line-height: 1;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
   white-space: nowrap;
-  user-select: none;
-}
-
-.wm-word {
-  color: #fff;
-  mix-blend-mode: difference;
-  padding-right: 0.06em; /* give back the last letter's tracking */
-}
-
-.wm-dot {
-  width: 0.22em;
-  height: 0.22em;
-  margin: 0 0.07em 0 0.03em;
-  border-radius: 50%;
-  background: var(--accent);
-  box-shadow: 0 0 0 0.035em #fff;
-  align-self: baseline;
-  transition: background 0.5s ease;
-}
-
-.wm-dot.is-live {
-  animation: dotBreathe 1.1s ease-in-out infinite;
-}
-
-@keyframes dotBreathe {
-  0%, 100% { transform: scale(1); }
-  50% { transform: scale(1.45); }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .wordmark { transition: none; }
-  .wm-dot.is-live { animation: none; }
+  border: 0;
 }
 
 /* ————— ask (input) ————— */
@@ -269,11 +221,30 @@ button:focus-visible, textarea:focus-visible, input:focus-visible {
   user-select: none;
 }
 
-/* ————— thinking indicator ————— */
-.thinking {
-  margin-top: 36px;
+/* ————— under the question —————
+   What comes after a question (the toll, the answer) hangs under the stage and is no part of its height: so the
+   planet, the field and the voices are centred in the window by themselves, and stay exactly where they are when
+   an answer comes, grows or goes. The page still scrolls as far as the answer reaches. */
+.stage { position: relative; }
+
+.below {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
   display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-bottom: 48px;
+}
+
+/* ————— thinking indicator: on the sheet, where the answer's first line will be ————— */
+.thinking {
+  display: inline-flex;
+  align-items: center;
   gap: 9px;
+  height: 1.75em;
+  vertical-align: top;
 }
 
 .thinking span {
@@ -291,7 +262,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible {
 .answer-wrap {
   width: min(620px, 100%);
   margin-top: 40px;
-  animation: fadeUp 0.4s ease both;
+  animation: fadeIn 0.4s ease both; /* it fades in where it will stay: nothing slides */
 }
 
 .q-echo {
@@ -724,3 +695,84 @@ button:focus-visible, textarea:focus-visible, input:focus-visible {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* ————— the painted sky —————
+   The page's ground is a sky, painted dot by dot behind everything (src/components/Sky.tsx; the Painted
+   language, DESIGN.md). Paper is no longer the ground: it is what a thing you write on or read from is made
+   of (the question, the answer, the panels), and those keep their ink. What stands on the sky itself is cream,
+   small, and carries a soft shade of its own for where a cloud passes. Until the sky is painted, and where it
+   cannot be, the ground is its flat blue. */
+:root {
+  --sky: #0b2f52;
+  --cream: #f4e9d8;
+  --on-sky: var(--cream);
+  --on-sky-dim: rgb(244 233 216 / 0.74);
+  --on-sky-shade: 0 0.03em 0.12em rgb(2 16 34 / 0.6), 0 0 0.6em rgb(2 16 34 / 0.5);
+  --night: rgb(3 18 38 / 0.56);
+}
+
+/* (The body has no ground of its own: one would lie over the sky.) */
+html { background: var(--sky); }
+body { background: transparent; }
+
+.sky {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+/* The planet is painted by the sky, in the sky's dots, inside the disc this box marks out. Where the sky cannot
+   be painted, the box shows a plain disc in the voice's colour. Nothing here follows the pointer: the sky does. */
+.planet-canvas {
+  filter: none;
+  transform: none;
+}
+
+html:not(.is-painted) .planet-canvas {
+  border-radius: 50%;
+  background: var(--accent);
+  transform: scale(0.9);
+}
+
+/* What stands on the sky. */
+.corner-link,
+.tone-btn,
+.tone-sep,
+.q-echo,
+.action-btn,
+.snake-score,
+.snake-hint {
+  color: var(--on-sky-dim);
+  text-shadow: var(--on-sky-shade);
+}
+
+.tone-btn { font-weight: 600; }
+.tone-btn:hover,
+.corner-link:hover,
+.corner-link.active,
+.tone-btn.active,
+.q-echo { color: var(--on-sky); }
+.action-btn:hover { color: var(--accent); }
+
+/* The question and the answer are written on paper. */
+.grow-wrap > textarea,
+.answer-body,
+.share-card,
+.challenge-card,
+.snake-board {
+  border-color: transparent;
+  box-shadow: 0 10px 34px rgb(2 12 30 / 0.34), 0 1px 3px rgb(2 12 30 / 0.3);
+}
+
+.grow-wrap > textarea,
+.answer-body { background: var(--paper); }
+
+.grow-wrap > textarea::placeholder { color: var(--text-dim); }
+
+/* A panel or a notice dims the sky, it does not whiten it. */
+.panel-scrim,
+.toast-scrim { background: var(--night); }

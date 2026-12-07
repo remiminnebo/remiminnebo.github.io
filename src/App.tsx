@@ -12,7 +12,7 @@ import {
 import { updateMetaTags } from './lib/meta.ts';
 import { useHistory, type HistoryItem } from './hooks/useHistory.ts';
 import { Planet } from './components/Planet.tsx';
-import { Wordmark } from './components/Wordmark.tsx';
+import { Sky } from './components/Sky.tsx';
 import { ChatInput } from './components/ChatInput.tsx';
 import { ToneRow } from './components/ToneRow.tsx';
 import { AnswerView } from './components/AnswerView.tsx';
@@ -37,32 +37,19 @@ function App() {
   const [question, setQuestion] = useState('');
   const [answer, setAnswer] = useState('');
   const [phase, setPhase] = useState<Phase>('idle');
+  const below = useRef<HTMLDivElement>(null);
+  const [held, setHeld] = useState(0); // the height kept under the question while a new answer is on its way
   const [tone, setTone] = useState<Tone>('zen');
   const [length, setLength] = useState<LengthPref>('auto');
   const [challenge, setChallenge] = useState<Challenge | null>(null);
   const [challengeAnswer, setChallengeAnswer] = useState('');
   const [historyOpen, setHistoryOpen] = useState(false);
   const [pulse, setPulse] = useState(0);
+  const [asked, setAsked] = useState(0);
   const [toast, setToast] = useState<string | null>(null);
   const [showSnake, setShowSnake] = useState(false);
   const shareIdRef = useRef<string | null>(null);
-  const heroRef = useRef<HTMLDivElement | null>(null);
   const history = useHistory();
-
-  const onHeroMove = (e: React.MouseEvent<HTMLDivElement>) => {
-    const el = heroRef.current;
-    if (!el) return;
-    const rect = el.getBoundingClientRect();
-    el.style.setProperty('--mx', String((e.clientX - rect.left) / rect.width - 0.5));
-    el.style.setProperty('--my', String((e.clientY - rect.top) / rect.height - 0.5));
-  };
-
-  const onHeroLeave = () => {
-    const el = heroRef.current;
-    if (!el) return;
-    el.style.setProperty('--mx', '0');
-    el.style.setProperty('--my', '0');
-  };
 
   useEffect(() => {
     document.documentElement.style.setProperty('--accent', TONE_ACCENTS[tone]);
@@ -122,10 +109,15 @@ function App() {
       return;
     }
 
+    // Nothing on the page moves when a question is sent. What is above the answer keeps its place whatever is
+    // under it (see .below), and if the page is scrolled, what is under it keeps its height, so the window has
+    // no cause to scroll back up when the last answer goes.
+    setHeld(window.scrollY > 0 && below.current ? below.current.offsetHeight : 0);
     setQuestion(message);
     setInput('');
     setAnswer('');
     setPhase('thinking');
+    setAsked((n) => n + 1);
     shareIdRef.current = null;
 
     try {
@@ -172,6 +164,14 @@ function App() {
 
   return (
     <>
+      <Sky
+        voice={tone}
+        accent={TONE_ACCENTS[tone]}
+        pulse={pulse}
+        excited={phase === 'thinking' || phase === 'streaming'}
+        asked={asked}
+      />
+
       <nav className="corner-nav">
         <button
           className={`corner-link ${historyOpen ? 'active' : ''}`}
@@ -184,13 +184,10 @@ function App() {
 
       <div className="page">
         <div className="stage">
-          <div className="hero" ref={heroRef} onMouseMove={onHeroMove} onMouseLeave={onHeroLeave}>
-            <Planet
-              accent={TONE_ACCENTS[tone]}
-              pulse={pulse}
-              excited={phase === 'thinking' || phase === 'streaming'}
-            />
-            <Wordmark excited={phase === 'thinking' || phase === 'streaming'} />
+          <div className="hero">
+            <Planet />
+            {/* No word is shown on the planet. The page still has its heading, for a screen reader. */}
+            <h1 className="unseen">minnebo.ai</h1>
           </div>
 
           <ChatInput
@@ -205,44 +202,41 @@ function App() {
 
           <ToneRow tone={tone} length={length} onTone={setTone} onLength={setLength} />
 
-          {challenge && (
-            <ChallengeCard
-              challenge={challenge}
-              answer={challengeAnswer}
-              onAnswer={setChallengeAnswer}
-              onSubmit={() => handleSend(question)}
-            />
-          )}
+          <div className="below" ref={below} style={held ? { minHeight: held } : undefined}>
+            {challenge && (
+              <ChallengeCard
+                challenge={challenge}
+                answer={challengeAnswer}
+                onAnswer={setChallengeAnswer}
+                onSubmit={() => handleSend(question)}
+              />
+            )}
 
-          {phase === 'thinking' && (
-            <div className="thinking" aria-label="Thinking">
-              <span /><span /><span />
-            </div>
-          )}
-
-          {answer && (phase === 'streaming' || phase === 'done') && (
-            <AnswerView
-              question={question}
-              answer={answer}
-              streaming={phase === 'streaming'}
-              onCopy={() => copyText(answer, 'The wisdom flows\ninto your vessel.')}
-              onVote={async (vote) => {
-                flash(
-                  vote === 'up'
-                    ? 'The words arrive in harmony\nwith the moment.'
-                    : 'The words stir turbulence\nwhere stillness was sought.',
-                );
-                const id = await ensureShareId();
-                if (id) sendFeedback(id, vote);
-              }}
-              onShare={async () => {
-                const id = await ensureShareId();
-                return id ? `https://minnebo-ai.vercel.app/api/redirect?share=${id}` : null;
-              }}
-              onRetry={() => handleSend(question)}
-              onCopied={flash}
-            />
-          )}
+            {(phase === 'thinking' || (answer && phase !== 'idle')) && (
+              <AnswerView
+                question={question}
+                answer={answer}
+                waiting={phase === 'thinking'}
+                streaming={phase === 'streaming'}
+                onCopy={() => copyText(answer, 'The wisdom flows\ninto your vessel.')}
+                onVote={async (vote) => {
+                  flash(
+                    vote === 'up'
+                      ? 'The words arrive in harmony\nwith the moment.'
+                      : 'The words stir turbulence\nwhere stillness was sought.',
+                  );
+                  const id = await ensureShareId();
+                  if (id) sendFeedback(id, vote);
+                }}
+                onShare={async () => {
+                  const id = await ensureShareId();
+                  return id ? `https://minnebo-ai.vercel.app/api/redirect?share=${id}` : null;
+                }}
+                onRetry={() => handleSend(question)}
+                onCopied={flash}
+              />
+            )}
+          </div>
         </div>
       </div>
 

@@ -6,6 +6,8 @@ import { IconCopy, IconRetry, IconShare, IconThumbDown, IconThumbUp } from './ic
 interface AnswerViewProps {
   question: string;
   answer: string;
+  /** No answer yet: the sheet is there, where the answer will be written, with three dots on it. */
+  waiting: boolean;
   streaming: boolean;
   onCopy: () => void;
   onVote: (vote: 'up' | 'down') => void;
@@ -17,6 +19,7 @@ interface AnswerViewProps {
 export function AnswerView({
   question,
   answer,
+  waiting,
   streaming,
   onCopy,
   onVote,
@@ -57,7 +60,11 @@ export function AnswerView({
     <div className="answer-wrap">
       <p className="q-echo">{question}</p>
       <div className="answer-body">
-        {streaming ? (
+        {waiting ? (
+          <span className="thinking" aria-label="Thinking">
+            <span /><span /><span />
+          </span>
+        ) : streaming ? (
           <>
             <span dangerouslySetInnerHTML={{ __html: renderMarkdown(answer) }} />
             <span className="stream-caret" />
@@ -68,7 +75,7 @@ export function AnswerView({
         )}
       </div>
 
-      {!streaming && (
+      {!streaming && !waiting && (
         <div className="actions">
           <button className="action-btn" onClick={onCopy} aria-label="Copy answer" title="Copy answer">
             <IconCopy />
@@ -88,7 +95,7 @@ export function AnswerView({
         </div>
       )}
 
-      {shareOpen && !streaming && (
+      {shareOpen && !streaming && !waiting && (
         <div className="share-card">
           <input readOnly value={shareUrl ?? ''} placeholder="Summoning link…" aria-label="Share link" />
           <button className="share-copy" onClick={copyShareLink}>
