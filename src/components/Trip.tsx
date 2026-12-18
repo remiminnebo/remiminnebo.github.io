@@ -9,19 +9,17 @@ export const tripPlate = (i: number) => `${BASE}${(HISTORY[i] ?? HISTORY[0])?.id
 /**
  * The trip. The moment a question is cast, the emblem bursts open over the whole screen and history goes by in
  * hard cuts: real moments, photographs and film, fourteen of them drawn at random from the whole reel in no order,
- * all through the one grade (blue-black shadows, the royal blue in the middle, the paper in the lights), each punched
- * in and gone. It stops dead on the last of them, a freeze frame with the question slammed across it, and falls back
- * into the emblem; then the story begins.
+ * all through the one grade. Every shot is still and full frame: no pans, zooms or drift, only the cut. It stops dead
+ * on the last of them, a freeze frame with the question cut in across it, and falls back into the emblem; then the
+ * story begins.
  *
  * The next run is chosen and loaded ahead, in the background: photographs decoded, clips buffered, so every cut is
  * instant. A clip that isn't ready by its cut is shown as its graded still instead.
  */
 
 const MOMENTS = 14;
-// how long each cut holds, in ms: a hard run that quickens to a blur in the middle, then breathes out toward the
-// freeze. Film holds longer.
-const BEATS = [420, 330, 270, 220, 180, 150, 130, 120, 130, 160, 210, 280, 380, 520];
-const FILM = 820;
+// every cut holds the same beat, photograph or film, so the reel flashes like a strobe
+const BEAT = 190;
 const FREEZE = 1400;
 const OPEN = 300;
 const CLOSE = 380;
@@ -174,23 +172,15 @@ export function Trip({ play, title, onDone }: TripProps) {
       up = null;
     };
 
-    const cut = (k: number, hold: number) => {
+    // a clean cut: the shot is simply there, full frame and still; nothing pans, zooms or drifts
+    const cut = (k: number) => {
       const media = layers[k];
       lower();
-      // each shot its own punch: pushed in or pulled back, a little off centre
-      const push = Math.random() < 0.55;
-      const ox = (Math.random() - 0.5) * 5;
-      const oy = (Math.random() - 0.5) * 5;
-      media.style.transition = 'none';
-      media.style.transform = `translate(${ox}%, ${oy}%) scale(${push ? 1.0 : 1.12})`;
       media.classList.add('is-up');
       if (media instanceof HTMLVideoElement) {
         media.currentTime = 0;
         media.play().catch(() => {});
       }
-      void media.offsetWidth;
-      media.style.transition = `transform ${hold}ms cubic-bezier(0.2, 0.6, 0.35, 1)`;
-      media.style.transform = `translate(${ox * 0.3}%, ${oy * 0.3}%) scale(${push ? 1.1 : 1.02})`;
       up = media;
     };
 
@@ -198,24 +188,21 @@ export function Trip({ play, title, onDone }: TripProps) {
     el.style.clipPath = `circle(${r0}px at ${cx}px ${cy}px)`;
     el.classList.add('is-on');
     if (caption.current) caption.current.textContent = title;
-    const holds = shots.map((s, k) => Math.max(BEATS[k] ?? 240, s.m.kind === 'clip' && layers[k] === s.el ? FILM : 0));
-    cut(0, OPEN + holds[0]);
+    const holds = shots.map(() => BEAT);
+    cut(0);
     void el.offsetWidth;
     el.style.transition = `clip-path ${OPEN}ms cubic-bezier(0.7, 0, 0.84, 0)`;
     el.style.clipPath = `circle(${r1}px at ${cx}px ${cy}px)`;
 
     let t = OPEN + holds[0];
     for (let k = 1; k < shots.length; k++) {
-      at(t, () => cut(k, holds[k]));
+      at(t, () => cut(k));
       t += holds[k];
     }
-    // the freeze: the last moment stops dead where it is, a film on its frame, and the question slams across it
+    // the freeze: the last moment stops dead where it is, a film on its frame, and the question cut in across it
     at(t, () => {
       const last = layers[layers.length - 1];
       if (last instanceof HTMLVideoElement) last.pause();
-      const m = getComputedStyle(last).transform;
-      last.style.transition = 'none';
-      last.style.transform = m === 'none' ? '' : m;
       el.classList.add('is-frozen');
     });
     t += FREEZE;
