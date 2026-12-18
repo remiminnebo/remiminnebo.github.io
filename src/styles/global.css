@@ -329,34 +329,58 @@ button {
   100% { translate: -17px 59px; }
 }
 
-/* the freeze: the question cut in across the stopped frame on slabs of black */
-.trip-title {
+/* The way back: the picture overexposes into the panel's own paper, and the layer lifts away over the real panel. */
+.trip-paper {
   position: absolute;
-  left: var(--pad);
-  right: var(--pad);
-  bottom: calc(var(--pad) * 1.2);
-  margin: 0 auto;
-  max-width: 16ch;
+  inset: 0;
+  background: var(--paper);
+  opacity: 0;
+}
+.trip.is-paper .trip-frame {
+  filter: grayscale(1) brightness(2.6) contrast(0.45);
+  transition: filter 500ms cubic-bezier(0.55, 0, 0.75, 0.3);
+}
+.trip.is-paper .trip-paper {
+  opacity: 1;
+  transition: opacity 500ms cubic-bezier(0.6, 0, 0.8, 0.4);
+}
+.trip.is-paper .trip-vignette,
+.trip.is-paper .trip-grain {
+  opacity: 0;
+  transition: opacity 260ms ease-out;
+}
+.trip.is-gone {
+  opacity: 0;
+  transition: opacity 560ms cubic-bezier(0.7, 0, 0.9, 0.5);
+}
+
+/* the question, alone on the bleached paper, then answered */
+.trip-ask {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  padding: 0 var(--pad);
   text-align: center;
+  pointer-events: none;
+}
+.trip-ask span {
+  display: inline-block;
+  max-width: 14ch;
   font-family: var(--display);
-  font-size: clamp(34px, 6.4vw, 112px);
+  font-size: clamp(34px, 5.2vw, 88px);
   font-weight: 800;
   letter-spacing: -0.045em;
-  line-height: 1.04;
-  color: var(--paper);
-  visibility: hidden;
+  line-height: 0.98;
   text-wrap: balance;
+  color: var(--line);
+  opacity: 0;
+  transform-origin: center;
 }
-
-.trip.is-frozen .trip-title {
-  visibility: visible;
-}
-
-.trip-title span {
-  background: var(--line);
-  box-decoration-break: clone;
-  -webkit-box-decoration-break: clone;
-  padding: 0 0.12em;
+.trip.is-paper .trip-ask span {
+  opacity: 1;
+  transition: opacity 420ms ease-out 220ms;
 }
 
 
