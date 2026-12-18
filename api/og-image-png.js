@@ -38,7 +38,7 @@ export default async function handler(req, res) {
     return res.status(400).end('Invalid host header');
   }
   res.setHeader('Access-Control-Allow-Origin', getAllowedOrigin(req));
-  res.setHeader('Content-Type', 'image/png');
+  res.setHeader('Content-Type', 'image/jpeg');
   res.setHeader('Cache-Control', 'public, max-age=3600');
   res.setHeader('X-Content-Type-Options', 'nosniff');
 
@@ -49,15 +49,15 @@ export default async function handler(req, res) {
   if (Array.isArray(id)) id = id[0];
 
   let question = '';
-  let answer = '';
   if (id && typeof id === 'string') {
-    ({ question, answer } = await loadConversationById(id));
+    ({ question } = await loadConversationById(id));
   }
 
-  const svg = buildOgSvg({ question, answer });
+  const svg = buildOgSvg({ question });
 
   try {
-    const buf = await sharp(Buffer.from(svg)).png().toBuffer();
+    // JPEG keeps the card well under WhatsApp's thumbnail limit (about 300 KB)
+    const buf = await sharp(Buffer.from(svg)).jpeg({ quality: 84, mozjpeg: true }).toBuffer();
     res.end(buf);
   } catch (e) {
     console.error('PNG render error:', e instanceof Error ? e.message : e);

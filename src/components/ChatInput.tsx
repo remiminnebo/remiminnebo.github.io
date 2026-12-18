@@ -1,14 +1,19 @@
 import { useEffect, useRef } from 'react';
-import { IconSend } from './icons.tsx';
 
 interface ChatInputProps {
   value: string;
   placeholder: string;
   onChange: (value: string) => void;
   onSend: () => void;
+  /** The word that sends, shown once there is something to send: "ask", or "open" while searching the past. */
+  action?: string;
+  label?: string;
+  onEscape?: () => void;
+  /** Whether the send word shows; by default, once something is typed. */
+  ready?: boolean;
 }
 
-export function ChatInput({ value, placeholder, onChange, onSend }: ChatInputProps) {
+export function ChatInput({ value, placeholder, onChange, onSend, action = 'ask', label = 'Ask a question', onEscape, ready }: ChatInputProps) {
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
@@ -17,8 +22,7 @@ export function ChatInput({ value, placeholder, onChange, onSend }: ChatInputPro
   }, []);
 
   return (
-    // The field is a pane of glass: the sky lays it (Sky.tsx), this is the box that says where.
-    <div className="ask glass">
+    <div className="ask">
       {/* the ::after of .grow-wrap mirrors the text to auto-size the textarea */}
       <div className="grow-wrap" data-value={value || placeholder}>
         <textarea
@@ -26,25 +30,25 @@ export function ChatInput({ value, placeholder, onChange, onSend }: ChatInputPro
           value={value}
           rows={1}
           placeholder={placeholder}
-          aria-label="Ask a question"
+          aria-label={label}
           onChange={(e) => onChange(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && !e.shiftKey) {
               e.preventDefault();
               onSend();
+            } else if (e.key === 'Escape' && onEscape) {
+              onEscape();
             }
           }}
         />
       </div>
-      <div className="ask-line" />
       <button
-        className={`ask-hint ${value.trim() ? 'visible' : ''}`}
+        className={`word pill ask-hint ${(ready ?? Boolean(value.trim())) ? 'visible' : ''}`}
         onClick={onSend}
-        aria-label="Send question"
-        title="Send"
-        tabIndex={value.trim() ? 0 : -1}
+        tabIndex={(ready ?? Boolean(value.trim())) ? 0 : -1}
       >
-        <IconSend />
+        {action}
+        <span aria-hidden="true">↵</span>
       </button>
     </div>
   );

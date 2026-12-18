@@ -1,33 +1,56 @@
-/* ————— design tokens: quiet editorial, one loud planet ————— */
+/* ————— minnebo.ai, printed ————————————————————————————————————————————————
+   The whole window is a two-colour print: a halftone sky in one riso ink and a black ink drawing of a
+   box tunnel (Tunnel.tsx). At the tunnel's far end hangs the panel, a sheet of the same cream stock ruled in the
+   same black, where the question, the answer and the field are. Nothing else floats on the sky.
+   ———————————————————————————————————————————————————————————————————————————————— */
 :root {
-  --paper: #f4f2ec;
-  --white: #ffffff;
-  --text: #17161a;
-  --text-dim: #6b6975;
-  --text-faint: #a19ea8;
-  --hairline: rgba(23, 22, 26, 0.14);
-  --danger: #c4453c;
-  --accent: #12d7c6; /* overridden per tone on <html> */
-  /* Sagittaire Display stand-in; swap the family here if a license lands */
-  --serif: 'Instrument Serif', Georgia, serif;
-  --sans: 'Inter Variable', system-ui, -apple-system, sans-serif;
-  --mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  --paper: #f3efe6;      /* the stock; the shader prints the same cream */
+  --line: #1c1b1f;       /* the black plate */
+  --text: #1c1b1f;
+  --dim: #66625b;        /* 5.1:1 on the stock */
+  --faint: #8d887f;      /* labels only, never body */
+  --ink: #1f5fae;        /* the one riso ink, a royal blue with a trace of faded cerulean; mirrors INK in App.tsx */
+  --danger: #b8382e;
+
+  /* --panel-w/-h (at rest) and --panel-w-on/-h-on (asked) are set by stage.ts: the panel is the box's mouth
+     scaled about the window's centre */
+  --rule: 1px;
+  --pad: clamp(20px, 3.2vw, 44px);             /* the sheet's margin, the same on all four sides */
+  --s1: 8px;                                    /* the spacing scale: everything sits on these */
+  --s2: 16px;
+  --s3: 24px;
+  --s4: 40px;
+  --s5: 64px;
+  --ease: cubic-bezier(0.16, 1, 0.3, 1);
+
+  /* one family, two voices: 800 for what is said to you, 400–500 for everything else */
+  --sans: 'Host Grotesk Variable', system-ui, -apple-system, sans-serif;
+  --display: var(--sans);
 }
 
 * { box-sizing: border-box; }
 
 html, body {
   margin: 0;
+  height: 100%;
+  overflow: hidden;
   background: var(--paper);
   color: var(--text);
   font-family: var(--sans);
+  font-optical-sizing: auto;
   -webkit-font-smoothing: antialiased;
 }
 
-::selection {
-  background: var(--accent);
-  color: #000;
+/* Without WebGL2 the sky is printed by the stylesheet: a flat screen of ink dots. */
+html.no-print body {
+  background:
+    radial-gradient(circle, color-mix(in srgb, var(--ink) 70%, transparent) 38%, transparent 41%) 0 0 / 4px 4px,
+    var(--paper);
 }
+
+::selection { background: var(--ink); color: var(--paper); }
+
+* { scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 
 button {
   font: inherit;
@@ -38,63 +61,11 @@ button {
   cursor: pointer;
 }
 
-button:focus-visible, textarea:focus-visible, input:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
+:focus-visible {
+  outline: var(--rule) solid var(--ink);
+  outline-offset: 3px;
 }
 
-/* ————— layout —————
-   The planet, the field and the voices stand in the middle of the window. Where that is, is worked out from the
-   window alone, once: nothing here is centred on what it holds, so nothing moves when the field grows a line or
-   an answer comes. */
-:root {
-  /* The planet's box. Its disc takes nine tenths of it. */
-  --orb: clamp(240px, min(84vw, 40dvh), 600px);
-  /* How far the field lies over the foot of that box: its glass lies across the planet's edge. */
-  --lap: calc(var(--orb) * 0.15);
-  /* The planet, the field and the voices, with one line in the field. */
-  --voices: 30px;
-  --stage-h: calc(var(--orb) - var(--lap) + 54px + 24px + var(--voices));
-  /* Where they begin. On a narrow window, near the top: the answer is written under them. */
-  --top: clamp(16px, 5dvh, 56px);
-  --gap: clamp(28px, 3.2vw, 64px);
-}
-
-.page {
-  min-height: 100dvh;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: flex-start;
-  padding: var(--top) 20px 24px;
-  position: relative;
-}
-
-
-.stage {
-  width: min(640px, 100%);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  position: relative;
-}
-
-/* ————— hero: the planet ————— */
-.hero {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  animation: heroIn 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
-}
-
-.planet-canvas {
-  width: var(--orb);
-  height: var(--orb);
-  display: block;
-}
-
-/* What is there for a screen reader only: the page's heading. */
 .unseen {
   position: absolute;
   width: 1px;
@@ -107,751 +78,627 @@ button:focus-visible, textarea:focus-visible, input:focus-visible {
   border: 0;
 }
 
-/* ————— glass —————
-   The field and the answer are panes of glass lying on the sand. The sky paints the glass itself (Sky.tsx: the
-   sand bent at its rim, its edge lit by the planet, its shadow); the box only says where it lies and how round
-   its corners are, and draws one hairline so its edge is crisp however coarsely the sky is painted. Where the
-   sky cannot be painted, the box is a pane of dark glass by itself. */
-.glass {
-  color: var(--on-sky);
-  background: transparent;
-  box-shadow: inset 0 0 0 1px rgb(244 233 216 / 0.12);
-  transition: box-shadow 0.25s ease;
+/* ————— the print ————— */
+.print {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  display: block;
+  z-index: 0;
 }
 
-html:not(.is-painted) .glass {
-  background: rgb(4 20 40 / 0.7);
-  box-shadow: inset 0 0 0 1px rgb(244 233 216 / 0.2), 0 14px 36px rgb(2 12 30 / 0.4), 0 2px 6px rgb(2 12 30 / 0.3);
+/* ————— the panel at the far end ————— */
+.window {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  translate: -50% -50%;
+  z-index: 1;
+  width: var(--panel-w, 70vw);
+  height: var(--panel-h, 60vh);
+  display: flex;
+  flex-direction: column;
+  background: var(--paper);
+  border: var(--rule) solid var(--line);
+  transition: width 0.9s var(--ease), height 0.9s var(--ease);
 }
 
-/* ————— ask (input) ————— */
-.ask {
-  width: min(560px, 100%);
-  margin-top: calc(var(--lap) * -1);
+/* Asked: the far end comes closer and opens up, and the tunnel follows it. */
+.window.is-active {
+  width: var(--panel-w-on, 84vw);
+  height: var(--panel-h-on, 76vh);
+}
+
+.window-head {
   position: relative;
-  z-index: 3;
-  border-radius: 27px;
-  animation: fadeUp 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) 0.15s both;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2);
+  padding: var(--pad) var(--pad) 0;
 }
 
-/* The field with the cursor in it: its edge takes the voice's colour. */
-.ask:focus-within { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 60%, transparent); }
+/* The one interactive word: lowercase, small, quiet until touched, underlined when it is. */
+.word {
+  display: inline-flex;
+  align-items: center;
+  height: 30px;
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  line-height: 1;
+  white-space: nowrap;
+  color: var(--dim);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 5px;
+  text-decoration-color: transparent;
+  transition: color 0.2s ease, text-decoration-color 0.2s ease, background 0.25s ease, padding 0.35s var(--ease);
+}
 
-.grow-wrap {
+.word:hover, .word:focus-visible, .word.on { color: var(--text); text-decoration-color: currentColor; }
+
+/* The pill: the only round thing on the sheet, and only ever one of it at a time. It marks the one thing that
+   matters now: the question you are about to send, or the voice that just spoke. Black, like the drawing. */
+.pill,
+.pill:hover {
+  height: 30px;
+  padding: 0 14px;
+  border-radius: 999px;
+  background: var(--line);
+  color: var(--paper);
+  text-decoration-color: transparent;
+}
+
+/* a passing word, said once in the middle of the head */
+.notice {
+  position: absolute;
+  left: 50%;
+  translate: -50% 0;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text);
+  white-space: nowrap;
+  animation: notice 2s ease both;
+}
+
+/* The first screen: nothing on the sheet but the M, as big as the sheet will hold it, alive. */
+.landing {
+  flex: 1;
+  min-height: 0;
   display: grid;
+  place-items: center;
+  padding: var(--pad);
+  container-type: size;
+}
+.landing .emblem-stage { width: min(96cqh, 70cqw); height: min(96cqh, 70cqw); }
+@media (orientation: portrait) {
+  .landing .emblem-stage { width: min(80cqh, 100cqw); height: min(80cqh, 100cqw); }
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Woken: the greeting's words slide out from behind the M, the head and the field rise in after them. */
+.greet-a { animation: part-a 0.9s var(--ease) 0.08s both; }
+.greet-b { animation: part-b 0.9s var(--ease) 0.08s both; }
+.window-head, .window-foot { animation: wake 0.7s var(--ease) 0.25s both; }
+@keyframes part-a { from { opacity: 0; translate: 30% 0; } }
+@keyframes part-b { from { opacity: 0; translate: -30% 0; } }
+@keyframes wake { from { opacity: 0; translate: 0 8px; } }
+@media (orientation: portrait) {
+  .greet-a { animation-name: part-a-v; }
+  .greet-b { animation-name: part-b-v; }
+  @keyframes part-a-v { from { opacity: 0; translate: 0 40%; } }
+  @keyframes part-b-v { from { opacity: 0; translate: 0 -40%; } }
+}
+
+/* Idle, the head's one word floats in its corner, so the whole height of the sheet is the emblem's. */
+.window:not(.is-active) .window-head { position: absolute; inset: 0 0 auto 0; z-index: 4; }
+.window:not(.is-active) .window-body { padding-top: var(--pad); }
+
+.window-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 var(--pad);
+  display: flex;
+  flex-direction: column;
+}
+
+/* Idle: the M in the very middle of the sheet, as big as the sheet allows, and the greeting parted by it, one word
+   on each side ("Still [M] awake?"), both words set at one size fitted to the longer. On a tall sheet the words
+   stand above and below it instead. --chars, set by the markup, is the longer word's length. */
+.title {
+  --m: min(94cqh, 44cqw);
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 0 0 var(--s2);
+  container-type: size;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  column-gap: var(--s3);
+  font-family: var(--display);
+  font-weight: 800;
+  letter-spacing: -0.045em;
+  line-height: 0.9;
+}
+.title .emblem-stage { width: var(--m); height: var(--m); }
+.greet {
+  font-size: min(130px, 28cqh, calc((100cqw - var(--m) - 48px) / 2 / (var(--chars) * 0.56)));
+  white-space: nowrap;
+}
+.greet-a { text-align: right; }
+.greet-b { text-align: left; }
+
+@media (orientation: portrait) {
+  .title {
+    --m: min(54cqh, 82cqw);
+    grid-template-columns: 1fr;
+    grid-template-rows: 1fr auto 1fr;
+    justify-items: center;
+    row-gap: var(--s2);
+  }
+  .greet { font-size: min(76px, 15cqh, calc(92cqw / (var(--chars) * 0.56))); text-align: center; }
+  .greet-a { align-self: end; }
+  .greet-b { align-self: start; }
+}
+
+/* ————— the emblem ————— */
+/* The studio's mark, set in the middle of the sheet like a printmaker's seal: an M from the series, cut out with
+   a lane of bare paper round it as every line has, dissolving into the next M in halftone dots as the page lives. */
+/* placed by Stamp.tsx in the middle of whichever view is up, in the space marked .emblem-stage */
+.stamp {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: auto;
+  aspect-ratio: 1;
+  overflow: visible;
+  pointer-events: none;
+  z-index: 3;
+  will-change: transform, opacity;
+}
+
+
+.stamp canvas {
+  display: block;
   width: 100%;
+  height: 100%;
+  will-change: transform;
+}
+
+/* ————— the trip ————— */
+/* The emblem opened over the whole screen: history in hard cuts, real moments through one grade, each year flashed
+   in the corner, then a freeze frame on the last of them with the question across it. Trip.tsx lays the shots in .trip-frame. */
+.trip {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  overflow: hidden;
+  isolation: isolate;
+  pointer-events: none;
+  visibility: hidden;
+  background: #05070e;
+}
+
+.trip.is-on { visibility: visible; }
+
+.trip-frame { position: absolute; inset: 0; overflow: hidden; }
+
+.trip-shot {
+  position: absolute;
+  inset: -4%;
+  width: 108%;
+  height: 108%;
+  object-fit: cover;
+  visibility: hidden;
+  will-change: transform;
+}
+
+.trip-shot.is-up { visibility: visible; }
+
+/* the reel's own wear: a dark edge, and grain that never sits still */
+.trip-vignette {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse 75% 70% at 50% 50%, transparent 52%, rgb(3 5 12 / 0.6) 100%);
+}
+.trip.is-frozen .trip-vignette { opacity: 0.35; }
+
+.trip-grain {
+  position: absolute;
+  inset: -120px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.5 0 0 0 0 0.5 0 0 0 0 0.5 0 0 0 1.6 -0.3'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E") 0 0 / 220px 220px;
+  mix-blend-mode: overlay;
+  opacity: 0.55;
+  animation: grain 0.42s steps(3) infinite;
+}
+
+@keyframes grain {
+  0% { translate: 0 0; }
+  33% { translate: -61px 37px; }
+  66% { translate: 43px -83px; }
+  100% { translate: -17px 59px; }
+}
+
+/* the year, flashed in the corner at every cut */
+.trip-year {
+  position: absolute;
+  top: var(--pad);
+  left: var(--pad);
+  margin: 0;
+  font-family: var(--display);
+  font-size: clamp(30px, 4.6vw, 76px);
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: var(--paper);
+}
+.trip-year span { display: inline-block; background: var(--line); padding: 0.04em 0.14em 0.06em; }
+.trip-year span:empty { display: none; }
+.trip-year span.is-flash { animation: year-flash 0.18s steps(2) both; }
+.trip.is-frozen .trip-year { visibility: hidden; }
+
+@keyframes year-flash { from { translate: 0 -0.12em; } to { translate: 0 0; } }
+
+/* the freeze: the question slammed across the stopped frame on slabs of black */
+.trip-title {
+  position: absolute;
+  left: var(--pad);
+  right: var(--pad);
+  bottom: calc(var(--pad) * 1.2);
+  margin: 0 auto;
+  max-width: 16ch;
+  text-align: center;
+  font-family: var(--display);
+  font-size: clamp(34px, 6.4vw, 112px);
+  font-weight: 800;
+  letter-spacing: -0.045em;
+  line-height: 1.04;
+  color: var(--paper);
+  visibility: hidden;
+  text-wrap: balance;
+}
+
+.trip.is-frozen .trip-title {
+  visibility: visible;
+  animation: slam 0.22s cubic-bezier(0.2, 1.6, 0.4, 1) both;
+}
+
+.trip-title span {
+  background: var(--line);
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  padding: 0 0.12em;
+}
+
+@keyframes slam { from { scale: 1.35; opacity: 0; } to { scale: 1; opacity: 1; } }
+
+/* ————— the answer, told in pieces ————— */
+/* The story stands where the greeting stood: the question small at the top, one piece of the answer at a time
+   set big at the foot of the sheet, each cutting in over the last. */
+.story {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  padding-top: var(--s3);
+  cursor: pointer;
+  outline: none;
+}
+
+.story-q {
+  margin: 0 auto;
+  padding: 0 4.5em;       /* room for the count in the corner, mirrored */
+  max-width: 40ch;
+  text-align: center;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--dim);
+}
+
+/* the empty middle of the sheet, left for the emblem */
+.story-stage { flex: 1; min-height: 0; margin: var(--s2) 0; }
+
+.story-piece,
+.story .thinking {
+  margin: 0 auto;
+  padding-bottom: var(--s3);
+  text-align: center;
+}
+
+.story-piece {
+  min-height: 1.88em;
+  max-width: 16ch;
+  font-size: clamp(34px, 4.6vw, 76px);
+  font-weight: 800;
+  letter-spacing: -0.045em;
+  line-height: 0.94;
+  text-wrap: balance;
+}
+
+.story-count {
+  position: absolute;
+  top: var(--s3);
+  right: 0;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ————— the answer, whole ————— */
+.answer {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: var(--s3) 0 var(--s3);
+  animation: settle 0.6s var(--ease) both;
+}
+
+/* the settled answer keeps a small stage above it, so the emblem stays in the middle of the sheet */
+.emblem-stage-top { flex: none; width: 100%; height: clamp(120px, 24vmin, 230px); margin-bottom: var(--s3); }
+
+.q {
+  margin: 0 0 var(--s3);
+  font-family: var(--display);
+  font-size: clamp(30px, 3.8vw, 54px);
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  line-height: 1;
+  text-wrap: balance;
+  max-width: 24ch;
+  text-align: center;
+}
+
+.answer-body {
+  width: 100%;
+  font-size: clamp(17px, 1.35vw, 19.5px);
+  line-height: 1.6;
+  font-weight: 400;
+  max-width: 62ch;
+  outline: none;
+}
+
+.answer-body strong { font-weight: 700; }
+
+.thinking {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  height: 1.6em;
+}
+
+.thinking span {
+  width: 7px;
+  height: 7px;
+  background: var(--line);
+  animation: breathe 1.2s ease-in-out infinite;
+}
+
+.thinking span:nth-child(2) { animation-delay: 0.18s; }
+.thinking span:nth-child(3) { animation-delay: 0.36s; }
+
+.stream-caret {
+  display: inline-block;
+  width: 0.5em;
+  height: 0.95em;
+  background: var(--line);
+  vertical-align: -0.1em;
+  margin-left: 3px;
+  animation: blink 1s steps(2) infinite;
+}
+
+/* under the answer, one line: the seal of the voice that spoke on the left, share on the right */
+.tray {
+  width: 100%;
+  max-width: 62ch;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3);
+  margin-top: var(--s4);
+}
+
+/* the seal shows who spoke; touched, who would speak next */
+.seal .seal-next { display: none; }
+.seal:hover .seal-now, .seal:focus-visible .seal-now { display: none; }
+.seal:hover .seal-next, .seal:focus-visible .seal-next { display: inline; }
+
+.challenge-card input {
+  min-width: 0;
+  height: 40px;
+  background: transparent;
+  border: none;
+  border-bottom: var(--rule) solid var(--line);
+  border-radius: 0;
+  color: var(--text);
+  font: 400 16px var(--sans);
+  padding: 0;
+  outline: none;
+}
+
+
+
+.challenge-card { padding: var(--s4) 0 var(--s2); }
+.challenge-card .c-title { margin: 0 0 6px; font-family: var(--display); font-size: clamp(26px, 3.2vw, 40px); font-weight: 800; letter-spacing: -0.03em; }
+.challenge-card .c-q { margin: 0 0 14px; color: var(--dim); font-size: 17px; }
+.challenge-card .c-row { display: flex; align-items: center; gap: var(--s1); }
+.challenge-card input { width: 120px; }
+
+/* ————— the field ————— */
+.window-foot {
+  padding: 0 var(--pad) var(--pad);
+}
+
+.ask {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  border-top: var(--rule) solid var(--line);
+  padding-top: var(--s2);
+}
+
+/* the field's words sit on the sheet's middle line too, clear of the send pill at the right and as far in at the left */
+.grow-wrap {
+  flex: 1;
+  display: grid;
+  min-width: 0;
+  padding: 0 84px;
+  text-align: center;
 }
 
 .grow-wrap::after {
   content: attr(data-value) ' ';
   white-space: pre-wrap;
-  word-break: break-word;
   visibility: hidden;
 }
 
-.grow-wrap::after,
-.grow-wrap > textarea {
-  grid-area: 1 / 1;
-  font-family: var(--sans);
-  font-size: 17px;
-  font-weight: 440;
-  line-height: 26px;
-  padding: 14px 58px 14px 24px;
-  border: 0;
-  margin: 0;
+.grow-wrap textarea,
+.grow-wrap::after {
+  grid-area: 1 / 1 / 2 / 2;
+  font: 400 clamp(18px, 1.6vw, 21px) / 1.35 var(--sans);
+  letter-spacing: -0.005em;
+  padding: 4px 0;
+  max-height: 5.4em;
+  overflow-y: auto;
 }
 
-.grow-wrap > textarea {
-  background: transparent;
-  border-radius: inherit;
-  color: var(--on-sky);
-  text-shadow: var(--on-glass-shade);
-  caret-color: var(--accent);
+.grow-wrap textarea {
+  text-align: inherit;
   resize: none;
-  overflow: hidden;
+  border: none;
   outline: none;
-  width: 100%;
+  background: transparent;
+  color: var(--text);
+  caret-color: var(--ink);
 }
 
-.grow-wrap > textarea::placeholder {
-  color: var(--on-sky-dim);
-  opacity: 1;
-}
+.grow-wrap textarea::placeholder { color: var(--faint); }
+.grow-wrap textarea:focus-visible { outline: none; }
 
-.ask-line { display: none; }
-
+/* send: the pill, once there is something to send */
 .ask-hint {
   position: absolute;
-  right: 8px;
-  bottom: 8px;
-  width: 38px;
-  height: 38px;
-  border-radius: 50%;
-  background: var(--accent);
-  color: #04121f;
+  right: 0;
+  flex: none;
   opacity: 0;
-  transform: scale(0.7);
+  translate: 8px 0;
   pointer-events: none;
+  transition: opacity 0.25s ease, translate 0.45s var(--ease), background 0.2s ease;
+}
+
+.ask-hint.visible { opacity: 1; translate: 0 0; pointer-events: auto; }
+.ask-hint span { margin-left: 6px; opacity: 0.6; }
+
+/* ————— what you asked before, on the sheet ————— */
+.past { padding: var(--s4) 0 var(--s3); animation: settle 0.5s var(--ease) both; }
+
+.past-list { list-style: none; margin: 0; padding: 0; }
+
+.past-item {
   display: flex;
   align-items: center;
-  justify-content: center;
-  transition: opacity 0.2s ease, transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), filter 0.2s ease;
-}
-
-.ask-hint.visible {
-  opacity: 1;
-  transform: none;
-  pointer-events: auto;
-}
-
-.ask-hint:hover { filter: brightness(1.12); }
-.ask-hint:active { transform: scale(0.94); }
-
-/* ————— tone & length ————— */
-.tones {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 6px 18px;
-  margin-top: 24px;
-  animation: fadeUp 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) 0.26s both;
-}
-
-.tone-btn {
-  font-size: 12px;
-  font-weight: 500;
-  letter-spacing: 0.09em;
-  text-transform: lowercase;
-  color: var(--text-faint);
-  padding: 6px 2px;
-  transition: color 0.2s ease;
-  position: relative;
-}
-
-.tone-btn:hover { color: var(--text-dim); }
-
-.tone-btn.active { color: var(--text); }
-
-.tone-btn.active::after {
-  content: '';
-  position: absolute;
-  left: 50%;
-  bottom: -2px;
-  transform: translateX(-50%);
-  width: 4px;
-  height: 4px;
-  border-radius: 50%;
-  background: var(--accent);
-}
-
-.tone-sep {
-  color: var(--text-faint);
-  opacity: 0.6;
-  font-size: 12px;
-  user-select: none;
-}
-
-/* ————— after a question —————
-   What comes after a question (the toll, the answer) is no part of the stage's height, so the planet, the field
-   and the voices stay exactly where they are when it comes, grows or goes. On a narrow window it hangs under
-   them. On a wide one it stands beside the planet, level with it, where there is room for it and it is always in
-   view. Either way it grows downward only, as far as the window reaches, and what is longer scrolls inside it. */
-.below {
-  position: absolute;
-  top: calc(100% + 26px);
-  left: 0;
-  right: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 16px;
-  max-height: max(190px, calc(100dvh - var(--top) - var(--stage-h) - 26px - 20px));
-}
-
-.below:empty { display: none; }
-
-@media (min-width: 1200px) and (min-aspect-ratio: 4/3) {
-  :root {
-    --orb: clamp(280px, min(42vw, 58dvh), 600px);
-    --top: max(20px, calc((100dvh - var(--stage-h)) / 2));
-  }
-
-  .below {
-    top: calc(var(--orb) * 0.13);
-    left: calc(50% + var(--orb) * 0.45 + var(--gap));
-    right: auto;
-    width: min(430px, calc(50vw - var(--orb) * 0.45 - var(--gap) - 32px));
-    align-items: stretch;
-    max-height: calc(100dvh - var(--top) - var(--orb) * 0.13 - 32px);
-  }
-}
-
-/* ————— thinking indicator: on the sheet, where the answer's first line will be ————— */
-.thinking {
-  display: inline-flex;
-  align-items: center;
-  gap: 9px;
-  height: 1.75em;
-  vertical-align: top;
-}
-
-.thinking span {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--accent);
-  animation: breathe 1.3s ease-in-out infinite;
-}
-
-.thinking span:nth-child(2) { animation-delay: 0.2s; }
-.thinking span:nth-child(3) { animation-delay: 0.4s; }
-
-/* ————— answer ————— */
-.answer-wrap {
-  width: min(620px, 100%);
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  border-radius: 26px;
-  padding: 22px 26px 14px;
-  animation: fadeIn 0.45s ease both; /* it fades in where it will stay: nothing slides */
-}
-
-.q-echo {
-  font-family: var(--serif);
-  font-style: italic;
-  font-size: 20px;
-  line-height: 1.3;
-  color: var(--on-sky-dim);
-  text-shadow: var(--on-glass-shade);
-  text-wrap: balance;
-  margin: 0 0 12px;
-}
-
-.answer-body {
-  flex: 0 1 auto;
-  min-height: 1.7em;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-width: thin;
-  scrollbar-color: rgb(244 233 216 / 0.32) transparent;
-  font-size: 17px;
-  line-height: 1.7;
-  font-weight: 430;
-  color: var(--on-sky);
-  text-shadow: var(--on-glass-shade);
-  /* (Room for the ring that shows it has the keyboard, and for the scroll bar. And at its foot, a stretch where
-     a longer answer fades out, to show there is more of it below.) */
-  margin: 0 -10px;
-  padding: 0 10px 16px;
-  border-radius: 6px;
-  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 18px), transparent);
-  mask-image: linear-gradient(to bottom, #000 calc(100% - 18px), transparent);
-}
-
-.answer-body:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-
-.answer-body strong { font-weight: 680; }
-.answer-body em { font-style: italic; }
-.answer-body p { margin: 0 0 0.7em; }
-.answer-body p:last-child { margin-bottom: 0; }
-
-.stream-caret {
-  display: inline-block;
-  width: 3px;
-  height: 1.05em;
-  border-radius: 2px;
-  background: var(--accent);
-  vertical-align: text-bottom;
-  margin-left: 3px;
-  animation: blink 1s steps(2) infinite;
-}
-
-/* ————— actions ————— */
-.actions {
-  display: flex;
-  gap: 6px;
-  margin: 2px -8px 0;
-  padding-top: 8px;
-  border-top: 1px solid rgb(244 233 216 / 0.13);
-  animation: fadeIn 0.35s ease both;
-}
-
-.action-btn {
-  color: var(--on-sky-dim);
-  display: flex;
-  padding: 9px;
-  border-radius: 50%;
-  transition: color 0.2s ease, background 0.2s ease;
-}
-
-.action-btn:hover {
-  color: var(--accent);
-  background: rgb(244 233 216 / 0.08);
-}
-
-/* ————— corner nav ————— */
-.corner-nav {
-  position: fixed;
-  top: 24px;
-  right: 28px;
-  z-index: 40;
-  display: flex;
-  gap: 20px;
-}
-
-.corner-link {
-  font-size: 12px;
-  font-weight: 500;
-  letter-spacing: 0.09em;
-  text-transform: lowercase;
-  color: var(--text-faint);
-  transition: color 0.2s ease;
-}
-
-.corner-link:hover, .corner-link.active { color: var(--text); }
-
-/* ————— share ————— */
-.share-card {
-  margin: 6px 0 8px;
-  display: flex;
-  gap: 10px;
-  align-items: center;
-  animation: fadeIn 0.3s ease both;
-}
-
-.share-card input,
-.challenge-card input {
-  background: rgb(2 14 30 / 0.4);
-  border: 1px solid rgb(244 233 216 / 0.18);
-  border-radius: 999px;
-  color: var(--on-sky);
-  outline: none;
-  min-width: 0;
-}
-
-.share-card input {
-  flex: 1;
-  font-family: var(--mono);
-  font-size: 12px;
-  padding: 9px 14px;
-}
-
-.share-card input::placeholder,
-.challenge-card input::placeholder { color: var(--on-sky-dim); }
-
-.share-card input:focus,
-.challenge-card input:focus { border-color: var(--accent); }
-
-.share-copy {
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  color: var(--on-sky);
-  border: 1px solid rgb(244 233 216 / 0.3);
-  border-radius: 999px;
-  padding: 8px 16px;
-  transition: border-color 0.2s ease, background 0.2s ease;
-  white-space: nowrap;
-}
-
-.share-copy:hover {
-  border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 16%, transparent);
-}
-
-.share-copy:disabled {
-  opacity: 0.45;
-  cursor: default;
-  border-color: rgb(244 233 216 / 0.3);
-  background: none;
-}
-
-/* ————— history panel ————— */
-.panel-scrim {
-  position: fixed;
-  inset: 0;
-  background: rgba(244, 242, 236, 0.6);
-  backdrop-filter: blur(2px);
-  -webkit-backdrop-filter: blur(2px);
-  z-index: 90;
-  animation: fadeIn 0.2s ease both;
-}
-
-.history-panel {
-  position: fixed;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  width: min(420px, 94vw);
-  z-index: 100;
-  background: var(--white);
-  border-left: 1px solid var(--hairline);
-  box-shadow: -12px 0 40px rgba(23, 22, 26, 0.08);
-  display: flex;
-  flex-direction: column;
-  animation: slideIn 0.25s cubic-bezier(0.32, 0.72, 0, 1) both;
-}
-
-.history-panel.closing { animation: slideOut 0.2s ease both; }
-.panel-scrim.closing { animation: fadeOut 0.2s ease both; }
-
-.history-head {
-  display: flex;
-  align-items: baseline;
   justify-content: space-between;
-  padding: 22px 22px 12px;
+  gap: var(--s3);
+  border-top: var(--rule) solid color-mix(in srgb, var(--line) 16%, transparent);
 }
 
-.history-head h2 {
-  font-family: var(--serif);
-  font-weight: 400;
-  font-size: 24px;
-  margin: 0;
-}
+.past-item:last-child { border-bottom: var(--rule) solid color-mix(in srgb, var(--line) 16%, transparent); }
 
-.history-head .count {
-  color: var(--text-faint);
-  font-size: 13px;
-  margin-left: 8px;
-}
-
-.history-clear {
-  font-size: 12px;
-  font-weight: 500;
-  letter-spacing: 0.04em;
-  color: var(--text-faint);
+.past-q {
+  flex: 1;
+  min-width: 0;
+  padding: var(--s2) 0;
+  text-align: left;
+  font-size: clamp(20px, 2vw, 26px);
+  font-weight: 800;
+  letter-spacing: -0.035em;
+  line-height: 1.1;
   transition: color 0.2s ease;
 }
 
-.history-clear:hover { color: var(--danger); }
+.past-q:hover, .past-q:focus-visible { color: var(--ink); outline: none; }
 
-.history-search {
-  margin: 8px 22px 14px;
-  background: var(--paper);
-  border: 1px solid var(--hairline);
-  border-radius: 8px;
-  color: var(--text);
-  font-family: var(--sans);
-  font-size: 14px;
-  padding: 10px 14px;
-  outline: none;
-  transition: border-color 0.2s ease;
-}
-
-.history-search:focus { border-color: var(--accent); background: var(--white); }
-
-.history-list {
-  flex: 1;
-  overflow-y: auto;
-  padding: 0 14px 20px;
-}
-
-.history-item {
-  padding: 13px 12px;
-  border-radius: 10px;
-  cursor: pointer;
-  transition: background 0.15s ease;
-  position: relative;
-}
-
-.history-item:hover, .history-item.focused { background: rgba(23, 22, 26, 0.045); }
-
-.history-item .hq {
-  font-weight: 550;
-  font-size: 14px;
-  color: var(--text);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  padding-right: 84px;
-}
-
-.history-item .ha {
-  font-size: 12.5px;
-  color: var(--text-dim);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  margin-top: 3px;
-  padding-right: 84px;
-}
-
-.history-item .ht {
-  font-family: var(--mono);
-  font-size: 10px;
-  color: var(--text-faint);
-  margin-top: 6px;
-}
-
-.history-item .h-actions {
-  position: absolute;
-  top: 11px;
-  right: 8px;
-  display: flex;
-  gap: 6px;
-  opacity: 0;
-  transition: opacity 0.15s ease;
-}
-
-.history-item:hover .h-actions, .history-item.focused .h-actions { opacity: 1; }
-
-.history-item .h-actions button {
-  color: var(--text-faint);
-  display: flex;
-  padding: 4px;
-  border-radius: 6px;
-  transition: color 0.15s ease, background 0.15s ease;
-}
-
-.history-item .h-actions button:hover { color: var(--accent); background: var(--white); }
-.history-item .h-actions button.pinned { color: var(--accent); opacity: 1; }
-.history-item .h-actions button.danger:hover { color: var(--danger); }
-
-.history-empty {
-  font-family: var(--serif);
-  font-style: italic;
-  color: var(--text-faint);
-  font-size: 15px;
-  padding: 24px;
-  text-align: center;
-}
-
-/* ————— toast ————— */
-.toast-scrim {
-  position: fixed;
-  inset: 0;
-  z-index: 200;
-  display: flex;
+.past-meta {
+  flex: none;
+  display: grid;
+  justify-items: end;
   align-items: center;
-  justify-content: center;
-  background: rgba(244, 242, 236, 0.55);
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
-  animation: fadeIn 0.25s ease both;
-  pointer-events: none;
 }
 
-.toast-text {
-  font-family: var(--serif);
-  font-style: italic;
-  font-weight: 400;
-  font-size: clamp(20px, 3.4vw, 27px);
-  line-height: 1.45;
-  text-align: center;
-  white-space: pre-line;
-  color: var(--text);
-  background: var(--white);
-  border: 1px solid var(--hairline);
-  border-radius: 14px;
-  box-shadow: 0 10px 40px rgba(23, 22, 26, 0.1);
-  padding: 26px 36px;
-  animation: toastIn 0.35s cubic-bezier(0.2, 0.9, 0.3, 1) both;
-}
+.past-meta > * { grid-area: 1 / 1; transition: opacity 0.2s ease; }
+.past-acts { display: flex; gap: var(--s3); opacity: 0; }
 
-/* ————— challenge ————— */
-.challenge-card {
-  width: min(620px, 100%);
-  padding: 20px 26px 22px;
-  border-radius: 26px;
-  animation: fadeIn 0.35s ease both;
-}
+.past-when { font-size: 13px; font-weight: 500; color: var(--faint); }
+.past-item.pinned .past-when { color: var(--text); }
 
-.challenge-card .c-title {
-  font-family: var(--serif);
-  font-style: italic;
-  font-size: 20px;
-  line-height: 1.3;
-  color: var(--on-sky);
-  text-shadow: var(--on-glass-shade);
-  margin: 0 0 4px;
-}
+/* the time gives way to the words that act on the line, in the same place, while the line is touched */
+.past-item:hover .past-acts, .past-item:focus-within .past-acts { opacity: 1; }
+.past-item:hover .past-when, .past-item:focus-within .past-when { opacity: 0; }
 
-.challenge-card .c-q {
-  color: var(--on-sky-dim);
-  text-shadow: var(--on-glass-shade);
-  font-size: 15px;
-  margin: 0 0 14px;
-}
-
-.challenge-card .c-row { display: flex; gap: 10px; }
-
-.challenge-card input {
-  width: 104px;
-  font-size: 15px;
-  padding: 8px 14px;
-}
+.past-clear { margin-top: var(--s3); }
+.past-empty { margin: 0; padding: var(--s4) 0; font-size: 17px; color: var(--dim); }
 
 /* ————— snake ————— */
 .snake-page {
+  position: relative;
+  z-index: 1;
   min-height: 100dvh;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 18px;
-  position: relative;
 }
 
-.snake-score {
-  font-size: 13px;
-  font-weight: 500;
-  letter-spacing: 0.06em;
-  color: var(--text-dim);
-  display: flex;
-  gap: 26px;
-}
-
-.snake-score b { color: var(--accent); font-weight: 700; }
+.snake-score { display: flex; gap: 26px; font-size: 14px; font-weight: 600; color: var(--dim); }
+.snake-score b { color: var(--text); font-weight: 800; }
 
 .snake-board {
   display: grid;
   gap: 1px;
-  background: var(--white);
-  border: 1px solid var(--hairline);
-  border-radius: 10px;
-  box-shadow: 0 1px 3px rgba(23, 22, 26, 0.05);
   padding: 3px;
-  overflow: hidden;
+  background: var(--paper);
+  border: var(--rule) solid var(--line);
 }
 
-.snake-cell { width: 18px; height: 18px; border-radius: 3px; }
-.snake-cell.body { background: var(--text); }
-.snake-cell.food { background: var(--accent); border-radius: 50%; }
+.snake-cell { width: 18px; height: 18px; }
+.snake-cell.body { background: var(--line); }
+.snake-cell.food { background: var(--ink); border-radius: 50%; }
+.snake-hint { font-size: 12px; font-weight: 600; color: var(--faint); }
 
-.snake-hint {
-  font-family: var(--mono);
-  font-size: 10px;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-  color: var(--text-faint);
-}
-
-/* ————— keyframes ————— */
-@keyframes fadeUp {
-  from { opacity: 0; transform: translateY(10px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-
-@keyframes heroIn {
-  from { opacity: 0; transform: scale(0.96) translateY(14px); }
-  to { opacity: 1; transform: scale(1) translateY(0); }
-}
-
-@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
-@keyframes fadeOut { from { opacity: 1; } to { opacity: 0; } }
-
-@keyframes slideIn {
-  from { transform: translateX(40px); opacity: 0; }
-  to { transform: translateX(0); opacity: 1; }
-}
-
-@keyframes slideOut {
-  from { transform: translateX(0); opacity: 1; }
-  to { transform: translateX(40px); opacity: 0; }
-}
-
+/* ————— motion ————— */
+@keyframes settle { from { opacity: 0; filter: blur(6px); } to { opacity: 1; filter: blur(0); } }
+@keyframes breathe { 0%, 100% { scale: 0.55; opacity: 0.45; } 50% { scale: 1; opacity: 1; } }
 @keyframes blink { 50% { opacity: 0; } }
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes notice { 0% { opacity: 0; } 12% { opacity: 1; } 80% { opacity: 1; } 100% { opacity: 0; } }
 
-@keyframes breathe {
-  0%, 100% { opacity: 0.3; transform: scale(0.85); }
-  50% { opacity: 1; transform: scale(1.1); }
-}
-
-@keyframes toastIn {
-  from { opacity: 0; transform: scale(0.96) translateY(6px); }
-  to { opacity: 1; transform: scale(1) translateY(0); }
+/* Wide windows: the far end sits left of centre, so the box runs off at a slant. */
+@media (max-width: 600px) {
+  .grow-wrap { padding: 0 76px 0 0; text-align: left; }
+  .past-acts { opacity: 1; }
+  .past-item .past-when, .past-item.pinned .past-when { display: none; }
+  .past-acts .word[aria-pressed='true'] { color: var(--text); text-decoration-color: currentColor; }
+  .past-item { flex-wrap: wrap; gap: 0 var(--s3); }
+  .past-q { flex-basis: 100%; padding-bottom: var(--s1); }
+  .past-meta { padding-bottom: var(--s2); }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-  }
-}
-
-/* ————— the painted sky —————
-   The page's ground is a sky, painted dot by dot behind everything (src/components/Sky.tsx; the Painted
-   language, DESIGN.md). What stands on the sky itself is cream, small, and carries a soft shade of its own for
-   where a cloud passes. The question and the answer are written on glass that lies on the sky, in cream too.
-   Paper is what the panels are made of (the history, a notice), and those keep their ink. Until the sky is
-   painted, and where it cannot be, the ground is its flat blue. */
-:root {
-  --sky: #0b2f52;
-  --cream: #f4e9d8;
-  --on-sky: var(--cream);
-  --on-sky-dim: rgb(244 233 216 / 0.74);
-  --on-sky-shade: 0 0.03em 0.12em rgb(2 16 34 / 0.6), 0 0 0.6em rgb(2 16 34 / 0.5);
-  --on-glass-shade: 0 1px 2px rgb(2 12 30 / 0.55);
-  --night: rgb(3 18 38 / 0.56);
-}
-
-/* (The body has no ground of its own: one would lie over the sky.) */
-html { background: var(--sky); }
-body { background: transparent; }
-
-.sky {
-  position: fixed;
-  inset: 0;
-  z-index: -1;
-  display: block;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-}
-
-/* The planet is painted by the sky, in the sky's dots, inside the disc this box marks out. Where the sky cannot
-   be painted, the box shows a plain disc in the voice's colour. Nothing here follows the pointer: the sky does. */
-.planet-canvas {
-  filter: none;
-  transform: none;
-}
-
-html:not(.is-painted) .planet-canvas {
-  border-radius: 50%;
-  background: var(--accent);
-  transform: scale(0.9);
-}
-
-/* What stands on the sky. */
-.corner-link,
-.tone-btn,
-.tone-sep,
-.snake-score,
-.snake-hint {
-  color: var(--on-sky-dim);
-  text-shadow: var(--on-sky-shade);
-}
-
-.tone-btn { font-weight: 600; }
-.tone-btn:hover,
-.corner-link:hover,
-.corner-link.active,
-.tone-btn.active { color: var(--on-sky); }
-
-.snake-board {
-  border-color: transparent;
-  box-shadow: 0 10px 34px rgb(2 12 30 / 0.34), 0 1px 3px rgb(2 12 30 / 0.3);
-}
-
-/* A panel or a notice dims the sky, it does not whiten it. */
-.panel-scrim,
-.toast-scrim { background: var(--night); }
-
-/* On a phone the voices stand in two rows, and the field's letters are a little smaller so its one line fits. */
-@media (max-width: 520px) {
-  :root { --voices: 66px; }
-  .page { padding-inline: 16px; }
-  .tones { flex-direction: column; gap: 4px; }
-  .tone-sep { display: none; }
-  .grow-wrap::after,
-  .grow-wrap > textarea {
-    font-size: 16px;
-    padding: 14px 54px 14px 20px;
-  }
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }

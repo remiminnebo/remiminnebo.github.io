@@ -2,11 +2,11 @@ interface FlashToastProps {
   message: string;
 }
 
-/** Full-screen poetic confirmation, calmed down from the old trippy overlay. */
+/** A passing word, said once in the middle of the panel's head and gone. */
 export function FlashToast({ message }: FlashToastProps) {
   return (
-    <div className="toast-scrim" role="status">
-      <div className="toast-text">{message}</div>
-    </div>
+    <span className="notice" role="status">
+      {message.replace(/\n/g, ' ')}
+    </span>
   );
 }

@@ -1,59 +1,86 @@
+import type React from 'react';
 import { useEffect, useRef, useState } from 'react';
 import {
   ChallengeRequiredError,
   createShare,
   fetchShared,
-  sendFeedback,
   streamChat,
   type Challenge,
-  type LengthPref,
   type Tone,
 } from './lib/api.ts';
 import { updateMetaTags } from './lib/meta.ts';
 import { useHistory, type HistoryItem } from './hooks/useHistory.ts';
-import { Planet } from './components/Planet.tsx';
-import { Sky } from './components/Sky.tsx';
+import { Tunnel } from './components/Tunnel.tsx';
 import { ChatInput } from './components/ChatInput.tsx';
-import { ToneRow } from './components/ToneRow.tsx';
 import { AnswerView } from './components/AnswerView.tsx';
-import { HistoryPanel } from './components/HistoryPanel.tsx';
+import { HistoryList } from './components/HistoryPanel.tsx';
 import { FlashToast } from './components/FlashToast.tsx';
 import { ChallengeCard } from './components/ChallengeCard.tsx';
 import { SnakeGame } from './components/SnakeGame.tsx';
+import { Stamp } from './components/Stamp.tsx';
+import { Trip } from './components/Trip.tsx';
+import { moodOf } from './lib/mood.ts';
 
-/** Accent color per tone — loud, flat, printable. */
-const TONE_ACCENTS: Record<Tone, string> = {
-  zen: '#12d7c6',
-  guide: '#2b4bff',
-  stoic: '#ff6200',
-  sufi: '#ff2e88',
-  plain: '#ffe600',
-};
+/** The one ink the sky is printed in. Mirrors --ink in global.css. */
+const INK = '#1f5fae';   // a royal blue with a trace of faded cerulean
 
 type Phase = 'idle' | 'thinking' | 'streaming' | 'done';
+
+/** The panel greets the visitor by their own clock. */
+function greeting(hour = new Date().getHours()) {
+  if (hour >= 5 && hour < 12) return 'Good morning.';
+  if (hour >= 12 && hour < 18) return 'Good afternoon.';
+  if (hour >= 18 && hour < 23) return 'Good evening.';
+  return 'Still awake?';
+}
+
+/**
+ * The greeting, parted by the emblem: every greeting is two words, and the M stands between them in the very middle
+ * of the sheet ("Still [M] awake?"). Both words are set at one size, fitted to the longer one.
+ */
+function Greeting({ text }: { text: string }) {
+  const at = text.indexOf(' ');
+  const [a, b] = at < 0 ? [text, ''] : [text.slice(0, at), text.slice(at + 1)];
+  const chars = Math.max(a.length, b.length, 4);
+  return (
+    <h1 className="title" aria-label={text} style={{ '--chars': chars } as React.CSSProperties}>
+      <span className="greet greet-a" aria-hidden="true">{a}</span>
+      <span className="emblem-stage" />
+      <span className="greet greet-b" aria-hidden="true">{b}</span>
+    </h1>
+  );
+}
 
 function App() {
   const [input, setInput] = useState('');
   const [question, setQuestion] = useState('');
   const [answer, setAnswer] = useState('');
   const [phase, setPhase] = useState<Phase>('idle');
-  const below = useRef<HTMLDivElement>(null);
-  const [held, setHeld] = useState(0); // the height kept under the question while a new answer is on its way
-  const [tone, setTone] = useState<Tone>('zen');
-  const [length, setLength] = useState<LengthPref>('auto');
+  // Who spoke the answer on the panel. A question from the field always goes to the oracle in
+  // its own voice; the other voices are offered only once there is an answer to hear again.
+  const [voice, setVoice] = useState<Tone>('zen');
+  // a new story starts each time an answer is asked for, opened from history or arrives by a shared link
+  const [story, setStory] = useState(0);
+  // each piece of the story, and each click on the sheet, cuts the box into a new shape
+  const [cut, setCut] = useState(0);
+  // how many pieces of the current story have been told
+  const [told, setTold] = useState(0);
+  // the trip: bumped to play it; while it plays the story waits
+  const [trip, setTrip] = useState(0);
+  const [tripping, setTripping] = useState(false);
   const [challenge, setChallenge] = useState<Challenge | null>(null);
   const [challengeAnswer, setChallengeAnswer] = useState('');
   const [historyOpen, setHistoryOpen] = useState(false);
+  // The first screen is only the box, the sheet and the living M. The visitor's first key or tap wakes the page:
+  // the greeting parts round the M and the field appears, already holding the key they pressed. A shared link
+  // arrives awake.
+  const [awake, setAwake] = useState(() => new URLSearchParams(window.location.search).has('share'));
   const [pulse, setPulse] = useState(0);
   const [asked, setAsked] = useState(0);
   const [toast, setToast] = useState<string | null>(null);
   const [showSnake, setShowSnake] = useState(false);
   const shareIdRef = useRef<string | null>(null);
   const history = useHistory();
-
-  useEffect(() => {
-    document.documentElement.style.setProperty('--accent', TONE_ACCENTS[tone]);
-  }, [tone]);
 
   // Load a shared conversation from ?share=<uuid>
   useEffect(() => {
@@ -65,6 +92,9 @@ function App() {
         setQuestion(data.question);
         setAnswer(data.answer);
         setPhase('done');
+        startTrip();
+        setStory((n) => n + 1);
+        setTold(0);
         shareIdRef.current = shareId;
         updateMetaTags(data.question, data.answer, shareId);
         window.history.replaceState({}, document.title, window.location.pathname);
@@ -74,18 +104,39 @@ function App() {
       });
   }, []);
 
+  useEffect(() => {
+    if (awake) return;
+    const wake = (e: KeyboardEvent | PointerEvent) => {
+      if (e instanceof KeyboardEvent) {
+        if (e.metaKey || e.ctrlKey || e.altKey || e.key === 'Escape') return;
+        if (e.key.length === 1) {
+          e.preventDefault();
+          setInput(e.key);
+        }
+      }
+      setPulse((n) => n + 1);
+      setAwake(true);
+    };
+    window.addEventListener('keydown', wake);
+    window.addEventListener('pointerdown', wake);
+    return () => {
+      window.removeEventListener('keydown', wake);
+      window.removeEventListener('pointerdown', wake);
+    };
+  }, [awake]);
+
+  // awake: straight into the field, the caret after the key that woke it
+  useEffect(() => {
+    if (!awake) return;
+    const field = document.querySelector<HTMLTextAreaElement>('.window-foot textarea');
+    if (!field) return;
+    field.focus();
+    field.setSelectionRange(field.value.length, field.value.length);
+  }, [awake]);
+
   const flash = (message: string) => {
     setToast(message);
     window.setTimeout(() => setToast(null), 2000);
-  };
-
-  const copyText = async (text: string, message: string) => {
-    try {
-      await navigator.clipboard.writeText(text);
-      flash(message);
-    } catch {
-      window.prompt('Copy this:', text);
-    }
   };
 
   const ensureShareId = async (): Promise<string | null> => {
@@ -99,8 +150,14 @@ function App() {
     }
   };
 
-  const handleSend = async (override?: string) => {
+  const startTrip = () => {
+    setTrip((n) => n + 1);
+    setTripping(true);
+  };
+
+  const handleSend = async (override?: string, how: { tone?: Tone } = {}) => {
     const message = (override ?? input).trim();
+    const tone = how.tone ?? 'zen';
     if (!message) return;
 
     if (message.toLowerCase() === 'snake') {
@@ -109,27 +166,31 @@ function App() {
       return;
     }
 
-    // Nothing on the page moves when a question is sent. What is above the answer keeps its place whatever is
-    // under it (see .below), and if the page is scrolled, what is under it keeps its height, so the window has
-    // no cause to scroll back up when the last answer goes.
-    setHeld(window.scrollY > 0 && below.current ? below.current.offsetHeight : 0);
     setQuestion(message);
-    setInput('');
+    setVoice(tone);
+    setStory((n) => n + 1);
+    setTold(0);
+    if (override === undefined) setInput('');
     setAnswer('');
     setPhase('thinking');
     setAsked((n) => n + 1);
     shareIdRef.current = null;
 
+    let unfolding = false;
     try {
       const result = await streamChat({
         message,
         tone,
-        length,
+        length: 'auto',
         challenge:
           challenge && challengeAnswer
             ? { challengeId: challenge.challengeId, challengeAnswer }
             : undefined,
         onChunk: (full) => {
+          if (!unfolding) {
+            unfolding = true;
+            startTrip();
+          }
           setPhase('streaming');
           setAnswer(full);
         },
@@ -154,6 +215,10 @@ function App() {
     setQuestion(item.question);
     setAnswer(item.answer);
     setPhase('done');
+    setVoice('zen');
+    startTrip();
+    setStory((n) => n + 1);
+    setTold(0);
     shareIdRef.current = null;
     updateMetaTags(item.question, item.answer);
   };
@@ -162,100 +227,159 @@ function App() {
     return <SnakeGame onExit={() => setShowSnake(false)} />;
   }
 
+  const active = phase !== 'idle' || Boolean(challenge) || historyOpen;
+  const mood = phase === 'done' && !historyOpen ? moodOf(answer) : null;
+  // the emblem: at home in its corner while the page waits, turning fast while the oracle thinks, then telling
+  const emblem = historyOpen || phase === 'idle' ? 'home' : phase === 'thinking' ? 'think' : 'tell';
+  const past = historyOpen ? history.sorted(input) : [];
+
   return (
     <>
-      <Sky
-        voice={tone}
-        accent={TONE_ACCENTS[tone]}
+      <Tunnel
+        ink={INK}
         pulse={pulse}
-        excited={phase === 'thinking' || phase === 'streaming'}
         asked={asked}
+        travelling={phase === 'thinking' || phase === 'streaming'}
+        wild={phase !== 'idle' && !historyOpen}
+        cut={cut}
+        mood={mood}
       />
 
-      <nav className="corner-nav">
-        <button
-          className={`corner-link ${historyOpen ? 'active' : ''}`}
-          onClick={() => setHistoryOpen(!historyOpen)}
-          aria-pressed={historyOpen}
-        >
-          history
-        </button>
-      </nav>
+      <Stamp mode={emblem} turns={told} pulse={pulse} away={tripping} />
+      <Trip
+        play={trip}
+        title={question}
+        onDone={() => setTripping(false)}
+      />
 
-      <div className="page">
-        <div className="stage">
-          <div className="hero">
-            <Planet />
-            {/* No word is shown on the planet. The page still has its heading, for a screen reader. */}
-            <h1 className="unseen">minnebo.ai</h1>
+      {/* The panel at the far end of the tunnel. The tunnel fits itself to this box every frame. */}
+      <main className={`window ${active ? 'is-active' : ''} ${awake ? '' : 'is-landing'}`} aria-label="minnebo.ai">
+        {!awake && (
+          <div className="landing">
+            <span className="emblem-stage" />
+            <span className="sr-only">Press any key or tap to ask the oracle.</span>
           </div>
+        )}
+        {awake && (
+        <header className="window-head">
+          <button
+            className={`word ${historyOpen ? 'on' : ''}`}
+            onClick={() => {
+              setHistoryOpen(!historyOpen);
+              setInput('');
+            }}
+            aria-pressed={historyOpen}
+          >
+            {historyOpen ? 'close' : 'history'}
+          </button>
+          {toast && <FlashToast message={toast} />}
+          {phase !== 'idle' && !historyOpen && (
+            <button
+              className="word"
+              onClick={() => {
+                setPhase('idle');
+                setTripping(false);
+                setQuestion('');
+                setAnswer('');
+                setChallenge(null);
+              }}
+            >
+              start over
+            </button>
+          )}
+        </header>
+        )}
 
+        {awake && (
+        <div className="window-body">
+          {historyOpen && (
+            <HistoryList
+              items={past}
+              total={history.items.length}
+              query={input}
+              onSelect={(item) => {
+                selectFromHistory(item);
+                setHistoryOpen(false);
+                setInput('');
+              }}
+              onTogglePin={history.togglePin}
+              onRemove={history.remove}
+              onClear={history.clear}
+            />
+          )}
+
+          {!active && (
+            <Greeting text={greeting()} />
+          )}
+
+          {challenge && !historyOpen && (
+            <ChallengeCard
+              challenge={challenge}
+              answer={challengeAnswer}
+              onAnswer={setChallengeAnswer}
+              onSubmit={() => handleSend(question, { tone: voice })}
+            />
+          )}
+
+          {!historyOpen && (phase === 'thinking' || (answer && phase !== 'idle')) && (
+            <AnswerView
+              key={story}
+              question={question}
+              answer={answer}
+              waiting={phase === 'thinking'}
+              streaming={phase === 'streaming'}
+              onShare={async () => {
+                const id = await ensureShareId();
+                return id ? `https://minnebo-ai.vercel.app/api/redirect?share=${id}` : null;
+              }}
+              voice={voice}
+              typing={Boolean(input.trim())}
+              paused={tripping}
+              onEcho={(tone) => handleSend(question, { tone })}
+              onCopied={flash}
+              onPiece={() => {
+                setCut((n) => n + 1);
+                setTold((n) => n + 1);
+              }}
+            />
+          )}
+        </div>
+        )}
+
+        {awake && (
+        <footer className="window-foot">
           <ChatInput
             value={input}
-            placeholder="Cast your question into the flow…"
+            placeholder={
+              historyOpen ? 'Search what you asked…' : phase !== 'idle' ? 'Ask again…' : 'Cast your question into the flow…'
+            }
+            label={historyOpen ? 'Search what you asked' : 'Ask a question'}
+            action={historyOpen ? 'open' : 'ask'}
+            ready={historyOpen ? Boolean(input.trim()) && past.length > 0 : undefined}
             onChange={(value) => {
               setInput(value);
               setPulse((p) => p + 1);
             }}
-            onSend={() => handleSend()}
+            onSend={() => {
+              if (!historyOpen) return handleSend();
+              if (past[0]) {
+                selectFromHistory(past[0]);
+                setHistoryOpen(false);
+                setInput('');
+              }
+            }}
+            onEscape={() => {
+              if (historyOpen) {
+                setHistoryOpen(false);
+                setInput('');
+              }
+            }}
           />
+        </footer>
+        )}
+      </main>
 
-          <ToneRow tone={tone} length={length} onTone={setTone} onLength={setLength} />
 
-          <div className="below" ref={below} style={held ? { minHeight: held } : undefined}>
-            {challenge && (
-              <ChallengeCard
-                challenge={challenge}
-                answer={challengeAnswer}
-                onAnswer={setChallengeAnswer}
-                onSubmit={() => handleSend(question)}
-              />
-            )}
-
-            {(phase === 'thinking' || (answer && phase !== 'idle')) && (
-              <AnswerView
-                question={question}
-                answer={answer}
-                waiting={phase === 'thinking'}
-                streaming={phase === 'streaming'}
-                onCopy={() => copyText(answer, 'The wisdom flows\ninto your vessel.')}
-                onVote={async (vote) => {
-                  flash(
-                    vote === 'up'
-                      ? 'The words arrive in harmony\nwith the moment.'
-                      : 'The words stir turbulence\nwhere stillness was sought.',
-                  );
-                  const id = await ensureShareId();
-                  if (id) sendFeedback(id, vote);
-                }}
-                onShare={async () => {
-                  const id = await ensureShareId();
-                  return id ? `https://minnebo-ai.vercel.app/api/redirect?share=${id}` : null;
-                }}
-                onRetry={() => handleSend(question)}
-                onCopied={flash}
-              />
-            )}
-          </div>
-        </div>
-      </div>
-
-      {historyOpen && (
-        <HistoryPanel
-          items={history.items}
-          sorted={history.sorted}
-          onSelect={selectFromHistory}
-          onTogglePin={history.togglePin}
-          onRemove={history.remove}
-          onClear={history.clear}
-          onCopy={(item) =>
-            copyText(`Q: ${item.question}\n\nA: ${item.answer}`, 'The wisdom flows\ninto your vessel.')
-          }
-          onClose={() => setHistoryOpen(false)}
-        />
-      )}
-
-      {toast && <FlashToast message={toast} />}
     </>
   );
 }
