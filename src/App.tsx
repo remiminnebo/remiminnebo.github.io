@@ -244,7 +244,6 @@ function App() {
       <Stamp mode={emblem} turns={told} pulse={pulse} away={tripping} />
       <Trip
         play={trip}
-        title={question}
         onDone={() => setTripping(false)}
       />
 

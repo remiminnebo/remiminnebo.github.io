@@ -207,6 +207,7 @@ button {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  scrollbar-width: none;
   padding: 0 var(--pad);
   display: flex;
   flex-direction: column;
@@ -292,7 +293,14 @@ button {
 
 .trip.is-on { visibility: visible; }
 
-.trip-frame { position: absolute; inset: 0; overflow: hidden; }
+.trip-frame {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  /* the grade: colour that pops, contrast with snap, a touch of extra light. The function list matches the bleach
+     below so the two blend into each other rather than jump. */
+  filter: grayscale(0) saturate(1.45) contrast(1.14) brightness(1.06);
+}
 
 .trip-shot {
   position: absolute;
@@ -319,16 +327,28 @@ button {
 .trip-vignette {
   position: absolute;
   inset: 0;
-  background: radial-gradient(ellipse 75% 70% at 50% 50%, transparent 52%, rgb(3 5 12 / 0.6) 100%);
+  /* the faintest vignette: the corners just settle, the middle stays lit */
+  background: radial-gradient(ellipse 90% 85% at 50% 50%, transparent 62%, rgb(6 10 24 / 0.26) 100%);
 }
-.trip.is-frozen .trip-vignette { opacity: 0.35; }
+.trip.is-frozen .trip-vignette { opacity: 0.6; }
+
+/* light on the film: warm from the top left, cool from the bottom right, laid in soft light so it charges the
+   colour rather than tinting it */
+.trip-light {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 70% 60% at 12% 8%, rgb(255 168 72 / 0.55), transparent 70%),
+    radial-gradient(ellipse 70% 60% at 90% 95%, rgb(40 170 255 / 0.5), transparent 70%);
+  mix-blend-mode: soft-light;
+}
 
 .trip-grain {
   position: absolute;
   inset: -120px;
   background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.5 0 0 0 0 0.5 0 0 0 0 0.5 0 0 0 1.6 -0.3'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E") 0 0 / 220px 220px;
   mix-blend-mode: overlay;
-  opacity: 0.55;
+  opacity: 0.32;
   animation: grain 0.42s steps(3) infinite;
 }
 
@@ -347,7 +367,7 @@ button {
   opacity: 0;
 }
 .trip.is-paper .trip-frame {
-  filter: grayscale(1) brightness(2.6) contrast(0.45);
+  filter: grayscale(1) saturate(1) contrast(0.45) brightness(2.6);
   transition: filter 500ms cubic-bezier(0.55, 0, 0.75, 0.3);
 }
 .trip.is-paper .trip-paper {
@@ -355,6 +375,7 @@ button {
   transition: opacity 500ms cubic-bezier(0.6, 0, 0.8, 0.4);
 }
 .trip.is-paper .trip-vignette,
+.trip.is-paper .trip-light,
 .trip.is-paper .trip-grain {
   opacity: 0;
   transition: opacity 260ms ease-out;
@@ -363,36 +384,6 @@ button {
   opacity: 0;
   transition: opacity 560ms cubic-bezier(0.7, 0, 0.9, 0.5);
 }
-
-/* the question, alone on the bleached paper, then answered */
-.trip-ask {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  margin: 0;
-  padding: 0 var(--pad);
-  text-align: center;
-  pointer-events: none;
-}
-.trip-ask span {
-  display: inline-block;
-  max-width: 14ch;
-  font-family: var(--display);
-  font-size: clamp(34px, 5.2vw, 88px);
-  font-weight: 800;
-  letter-spacing: -0.045em;
-  line-height: 0.98;
-  text-wrap: balance;
-  color: var(--line);
-  opacity: 0;
-  transform-origin: center;
-}
-.trip.is-paper .trip-ask span {
-  opacity: 1;
-  transition: opacity 420ms ease-out 220ms;
-}
-
 
 /* ————— the answer, told in pieces ————— */
 /* The story stands where the greeting stood: the question small at the top, one piece of the answer at a time
@@ -405,17 +396,6 @@ button {
   padding-top: var(--s3);
   cursor: pointer;
   outline: none;
-}
-
-.story-q {
-  margin: 0 auto;
-  padding: 0 4.5em;       /* room for the count in the corner, mirrored */
-  max-width: 40ch;
-  text-align: center;
-  font-size: 15px;
-  font-weight: 500;
-  line-height: 1.4;
-  color: var(--dim);
 }
 
 /* the empty middle of the sheet, left for the emblem */
@@ -453,24 +433,13 @@ button {
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: var(--s3) 0 var(--s3);
+  padding: var(--s3) 0 0;
   animation: settle 0.6s var(--ease) both;
 }
 
 /* the settled answer keeps a small stage above it, so the emblem stays in the middle of the sheet */
-.emblem-stage-top { flex: none; width: 100%; height: clamp(120px, 24vmin, 230px); margin-bottom: var(--s3); }
-
-.q {
-  margin: 0 0 var(--s3);
-  font-family: var(--display);
-  font-size: clamp(30px, 3.8vw, 54px);
-  font-weight: 800;
-  letter-spacing: -0.04em;
-  line-height: 1;
-  text-wrap: balance;
-  max-width: 24ch;
-  text-align: center;
-}
+/* once the answer has settled the M steps back: small, so the answer is what the sheet shows */
+.emblem-stage-top { flex: none; width: 100%; height: clamp(64px, 11vmin, 150px); margin: 0 0 var(--s3); }
 
 .answer-body {
   width: 100%;
@@ -514,11 +483,34 @@ button {
 .tray {
   width: 100%;
   max-width: 62ch;
+  font-size: clamp(17px, 1.35vw, 19.5px);   /* the answer's own size, so 62ch is the answer's width */
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--s3);
-  margin-top: var(--s4);
+  margin-top: var(--s3);
+  /* the voice and share stay in reach above the field: a long answer scrolls up under them and fades out there,
+     never sliced by the field's rule */
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  padding: var(--s2) 0 var(--s3);
+  background: var(--paper);
+}
+.tray::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 100%;
+  height: var(--s5);
+  background: linear-gradient(to bottom, rgb(from var(--paper) r g b / 0), var(--paper));
+  pointer-events: none;
+}
+/* and at the top, the answer slips away under the head rather than being cut; the sheet scrolls without a bar */
+.window-body::-webkit-scrollbar { display: none; }
+.window-body:has(> .answer) {
+  mask-image: linear-gradient(to bottom, transparent 0, #000 var(--s3));
 }
 
 /* the seal shows who spoke; touched, who would speak next */
