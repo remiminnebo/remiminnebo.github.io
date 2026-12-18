@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { HISTORY, type Moment } from '../lib/history.ts';
+import { computeStage } from '../lib/stage.ts';
 
 const BASE = `${import.meta.env.BASE_URL}m/history/`;
 
@@ -7,11 +8,11 @@ const BASE = `${import.meta.env.BASE_URL}m/history/`;
 export const tripPlate = (i: number) => `${BASE}${(HISTORY[i] ?? HISTORY[0])?.id ?? '01'}.webp`;
 
 /**
- * The trip. The moment a question is cast, the emblem bursts open over the whole screen and history goes by in
+ * The trip. The moment a question is cast, the emblem bursts open across the box and history goes by in
  * hard cuts: real moments, photographs and film, fourteen of them drawn at random from the whole reel in no order,
  * all through the one grade. Every shot is still and full frame: no pans, zooms or drift, only the cut. It stops dead
- * on the last of them, a freeze frame with the question cut in across it, and falls back into the emblem; then the
- * story begins.
+ * on the last of them, draws in to the white panel and bleaches into its paper, where the question comes up alone;
+ * then it is answered: the question takes its place at the panel's head and the story begins.
  *
  * The next run is chosen and loaded ahead, in the background: photographs decoded, clips buffered, so every cut is
  * instant. A clip that isn't ready by its cut is shown as its graded still instead.
@@ -20,9 +21,13 @@ export const tripPlate = (i: number) => `${BASE}${(HISTORY[i] ?? HISTORY[0])?.id
 const MOMENTS = 14;
 // every cut holds the same beat, photograph or film, so the reel flashes like a strobe
 const BEAT = 190;
-const FREEZE = 1400;
+const FREEZE = 700;
 const OPEN = 300;
-const CLOSE = 380;
+// the way back: the frame draws in to the panel and bleaches into its paper, the question comes up, then it is answered
+const CONTRACT = 580;
+const BLEACH = 500;
+const ASK = 1000;      // the question, alone on the paper, long enough to read
+const SURFACE = 560;
 
 type Shot = { m: Moment; index: number; el: HTMLImageElement | HTMLVideoElement; still?: HTMLImageElement; ready: () => boolean };
 
@@ -90,7 +95,8 @@ interface TripProps {
 export function Trip({ play, title, onDone }: TripProps) {
   const root = useRef<HTMLDivElement>(null);
   const stage = useRef<HTMLDivElement>(null);
-  const caption = useRef<HTMLSpanElement>(null);
+  const ask = useRef<HTMLSpanElement>(null);
+  const askBox = useRef<HTMLParagraphElement>(null);
   const next = useRef<Shot[] | null>(null);
   const done = useRef(onDone);
   done.current = onDone;
@@ -156,12 +162,26 @@ export function Trip({ play, title, onDone }: TripProps) {
       return media;
     });
 
-    // it opens out of the emblem: a circle from its centre, growing to cover the screen
+    // It plays in the box: the white panel and the walls round it, out to the facade's ring, which stays in the
+    // sky all round as the screen's frame. It opens out of the emblem: a circle from its centre, growing to fill it.
+    const W = window.innerWidth;
+    const H = window.innerHeight;
+    const [mx, my, mw, mh] = computeStage(W, H).mouth;
+    const field = new DOMRect(mx, my, mw, mh);
+    // the panel's size once asked (it may still be growing to it), centred, as the stage always is
+    const css = getComputedStyle(document.documentElement);
+    const pw = parseFloat(css.getPropertyValue('--panel-w-on')) || mw;
+    const ph = parseFloat(css.getPropertyValue('--panel-h-on')) || mh;
+    const panel = new DOMRect((W - pw) / 2, (H - ph) / 2, pw, ph);
+    // the panel, as an inset of the field
+    const inPanel = [panel.top - field.top, field.right - panel.right, field.bottom - panel.bottom, panel.left - field.left];
+    Object.assign(el.style, { inset: 'auto', left: `${field.left}px`, top: `${field.top}px`, width: `${field.width}px`, height: `${field.height}px` });
+    if (askBox.current) askBox.current.style.inset = inPanel.map((v) => `${v}px`).join(' ');
     const stamp = document.querySelector('.stamp')?.getBoundingClientRect();
-    const cx = stamp ? stamp.left + stamp.width / 2 : window.innerWidth / 2;
-    const cy = stamp ? stamp.top + stamp.height / 2 : window.innerHeight / 2;
+    const cx = (stamp ? stamp.left + stamp.width / 2 : W / 2) - field.left;
+    const cy = (stamp ? stamp.top + stamp.height / 2 : H / 2) - field.top;
     const r0 = stamp ? stamp.width / 2 : 0;
-    const r1 = Math.hypot(Math.max(cx, window.innerWidth - cx), Math.max(cy, window.innerHeight - cy));
+    const r1 = Math.hypot(Math.max(cx, field.width - cx), Math.max(cy, field.height - cy));
     const timers: number[] = [];
     const at = (ms: number, fn: () => void) => timers.push(window.setTimeout(fn, ms));
     let up: HTMLElement | null = null;
@@ -187,7 +207,7 @@ export function Trip({ play, title, onDone }: TripProps) {
     el.style.transition = 'none';
     el.style.clipPath = `circle(${r0}px at ${cx}px ${cy}px)`;
     el.classList.add('is-on');
-    if (caption.current) caption.current.textContent = title;
+    if (ask.current) ask.current.textContent = title;
     const holds = shots.map(() => BEAT);
     cut(0);
     void el.offsetWidth;
@@ -199,29 +219,63 @@ export function Trip({ play, title, onDone }: TripProps) {
       at(t, () => cut(k));
       t += holds[k];
     }
-    // the freeze: the last moment stops dead where it is, a film on its frame, and the question cut in across it
+    // the freeze: the last moment stops dead where it is, a film on its frame
     at(t, () => {
       const last = layers[layers.length - 1];
       if (last instanceof HTMLVideoElement) last.pause();
       el.classList.add('is-frozen');
     });
     t += FREEZE;
+    // The way back, a question and its answer. The stopped frame draws in from the box to the white panel's own
+    // rectangle; the picture overexposes into the panel's paper, like a print bleaching to white, and the question
+    // comes up on it, alone and large. Then it is answered: the question glides up into its place at the head of the
+    // panel, the layer lifts away over the real panel (the same paper), and there are the answer's first words and
+    // the M.
     at(t, () => {
-      el.style.transition = `clip-path ${CLOSE}ms cubic-bezier(0.16, 1, 0.3, 1)`;
-      el.style.clipPath = `circle(${r0}px at ${cx}px ${cy}px)`;
-    });
-    const tidy = () => {
-      el.classList.remove('is-on', 'is-frozen');
+      el.classList.remove('is-frozen');
       el.style.transition = 'none';
+      el.style.clipPath = 'inset(0px 0px 0px 0px)';
+      void el.offsetWidth;
+      el.style.transition = `clip-path ${CONTRACT}ms cubic-bezier(0.76, 0, 0.24, 1)`;
+      el.style.clipPath = `inset(${inPanel.map((v) => `${v}px`).join(' ')})`;
+    });
+    t += CONTRACT;
+    at(t, () => el.classList.add('is-paper'));
+    t += BLEACH + ASK;
+    at(t, () => {
+      const q = ask.current;
+      const head = document.querySelector('.story-q');
+      if (q && head) {
+        const a = q.getBoundingClientRect();
+        const b = head.getBoundingClientRect();
+        const dx = b.left + b.width / 2 - (a.left + a.width / 2);
+        const dy = b.top + b.height / 2 - (a.top + a.height / 2);
+        const sc = parseFloat(getComputedStyle(head).fontSize) / parseFloat(getComputedStyle(q).fontSize);
+        q.style.transition = `transform ${SURFACE}ms cubic-bezier(0.65, 0, 0.35, 1)`;
+        q.style.transform = `translate(${dx}px, ${dy}px) scale(${sc})`;
+      }
+      // the M and the answer come back underneath while the paper lifts off them
+      done.current(shots[shots.length - 1].index);
+      el.classList.add('is-gone');
+    });
+    t += SURFACE;
+    const tidy = () => {
+      el.classList.remove('is-on', 'is-frozen', 'is-paper', 'is-gone');
+      el.style.transition = 'none';
+      for (const k of ['inset', 'left', 'top', 'width', 'height'] as const) el.style[k] = '';
+      if (ask.current) {
+        ask.current.style.transition = 'none';
+        ask.current.style.transform = '';
+      }
       for (const m of layers) {
         if (m instanceof HTMLVideoElement) m.pause();
         m.classList.remove('is-up');
         m.remove();
       }
     };
-    at(t + CLOSE, () => {
+    at(t, () => {
       tidy();
-      finish(shots[shots.length - 1].index);
+      prepare();
     });
     return () => {
       timers.forEach((x) => window.clearTimeout(x));
@@ -241,8 +295,9 @@ export function Trip({ play, title, onDone }: TripProps) {
       <div className="trip-frame" ref={stage} />
       <div className="trip-vignette" />
       <div className="trip-grain" />
-      <p className="trip-title">
-        <span ref={caption} />
+      <div className="trip-paper" />
+      <p className="trip-ask" ref={askBox}>
+        <span ref={ask} />
       </p>
     </div>
   );
