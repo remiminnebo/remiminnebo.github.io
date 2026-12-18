@@ -165,7 +165,7 @@ function stage() {
       const bottom = Math.min(r.bottom, body.bottom);
       seen = Math.max(0, Math.min(1, (bottom - top) / r.height));
     }
-    return { x: r.left + (r.width - s) / 2, y: r.top + (r.height - s) / 2, s, seen };
+    return { x: r.left + (r.width - s) / 2, y: r.top + (r.height - s) / 2, s, seen, body };
   }
   return null;
 }
@@ -365,6 +365,14 @@ export function Stamp({ mode, turns, pulse, away }: StampProps) {
         wr.style.transform = `translate(${px.toFixed(1)}px, ${py.toFixed(1)}px)`;
         wr.style.width = `${ps.toFixed(1)}px`;
         wr.style.opacity = shown.toFixed(3);
+        // it lives in the sheet: scrolled toward the head or the field, it is cut by the sheet's edge, never laid
+        // over them
+        const b = st?.body;
+        if (b) {
+          const top = Math.max(0, b.top - py);
+          const bottom = Math.max(0, py + ps - b.bottom);
+          wr.style.clipPath = top || bottom ? `inset(${top.toFixed(1)}px 0 ${bottom.toFixed(1)}px 0)` : '';
+        } else wr.style.clipPath = '';
       }
       const s = Math.max(-0.35, Math.min(0.35, sq));
       canvas.style.transform =

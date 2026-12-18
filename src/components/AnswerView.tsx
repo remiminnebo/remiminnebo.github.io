@@ -34,7 +34,7 @@ interface AnswerViewProps {
 /**
  * The answer, told as a story: one piece at a time, five or six words, set in the greeting's type at the foot of
  * the sheet, each piece cutting in over the last. When the story is told, the whole answer settles in reading
- * size under its question, signed with a seal of the voice that spoke. A click anywhere on the story moves it on.
+ * size, signed with a seal of the voice that spoke. A click anywhere on the story moves it on.
  */
 export function AnswerView({
   question,
@@ -125,7 +125,6 @@ export function AnswerView({
           }
         }}
       >
-        <p className="story-q">{question}</p>
         <div className="story-stage emblem-stage" />
         {waiting || ready === 0 ? (
           // nothing told yet: the stamp on the stage above riffles through its pictures while the oracle thinks
@@ -145,7 +144,6 @@ export function AnswerView({
   return (
     <div className="answer">
       <div className="emblem-stage emblem-stage-top" />
-      <h2 className="q">{question}</h2>
       <div className="answer-body" tabIndex={0} dangerouslySetInnerHTML={{ __html: renderMarkdown(answer) }} />
       <div className="tray">
         {/* the seal: who spoke. Touched, it says who would speak next; pressed, it asks them. */}

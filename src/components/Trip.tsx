@@ -11,11 +11,10 @@ export const tripPlate = (i: number) => `${BASE}${(HISTORY[i] ?? HISTORY[0])?.id
  * The trip. The moment a question is cast, the emblem bursts open across the whole print and history goes by in
  * hard cuts: real moments, photographs and film, fourteen of them drawn at random from the whole reel in no order,
  * all through the one grade. Every shot is still and full frame (no pans, zooms or drift), each melting into the next. It stops dead
- * on the last of them, draws in to the white panel and bleaches into its paper, where the question comes up alone;
- * then it is answered: the question takes its place at the panel's head and the story begins.
+ * on the last of them, draws in to the white panel and bleaches into its paper, and lifts away over the answer.
  *
- * The next run is chosen and loaded ahead, in the background: photographs decoded, clips buffered, so every cut is
- * instant. A clip that isn't ready by its cut is shown as its graded still instead.
+ * Film only: every shot moves. The next run is chosen and its clips buffered ahead, in the background, so every cut
+ * is instant; a clip that isn't buffered when the run starts sits that run out.
  */
 
 const MOMENTS = 14;
@@ -26,8 +25,8 @@ const DISSOLVE = 140;
 const FREEZE = 700;
 // it opens as a drop of ink from the M, spreading to the print's edge
 const OPEN = 620;
-// the way back: the frame draws in to the panel like a settling liquid and bleaches into its paper, the question
-// comes up, then it is answered
+// the way back: the frame draws in to the panel like a settling liquid, bleaches into its paper, and lifts away
+// over the answer
 const CONTRACT = 820;
 
 const easeInOut = (k: number) => (k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2);
@@ -81,9 +80,8 @@ function settlePath(outer: number[], inner: number[], k: number, seed: number) {
   });
   return `polygon(${pts.join(',')})`;
 }
-const BLEACH = 500;
-const ASK = 1000;      // the question, alone on the paper, long enough to read
-const SURFACE = 560;
+const BLEACH = 420;
+const SURFACE = 460;
 
 type Shot = { m: Moment; index: number; el: HTMLImageElement | HTMLVideoElement; still?: HTMLImageElement; ready: () => boolean };
 
@@ -104,10 +102,9 @@ function choose(): Moment[] {
   // the last run's moments sit this one out where the reel allows, so it keeps turning over
   const fresh = HISTORY.filter((m) => !lastRun.has(m.id));
   const pool = fresh.length >= n ? fresh : HISTORY;
-  // film first: every run is as much moving footage as the reel holds, and photographs only fill what film can't
-  const clips = shuffle(HISTORY.filter((m) => m.kind === 'clip')).slice(0, n);
-  const photos = shuffle(pool.filter((m) => m.kind === 'photo')).slice(0, n - clips.length);
-  const run = shuffle([...clips, ...photos]);
+  // film only: every shot moves; photographs never go in
+  const films = pool.filter((m) => m.kind === 'clip');
+  const run = shuffle(films.length >= Math.min(n, 4) ? films : HISTORY.filter((m) => m.kind === 'clip')).slice(0, n);
   lastRun = new Set(run.map((m) => m.id));
   return run;
 }
@@ -142,17 +139,13 @@ function load(run: Moment[]): Shot[] {
 interface TripProps {
   /** Bumped to play the trip once. */
   play: number;
-  /** The question, for the freeze-frame's title. */
-  title: string;
   /** The trip is over; the moment it ended on (an index into HISTORY). */
   onDone: (picture: number | null) => void;
 }
 
-export function Trip({ play, title, onDone }: TripProps) {
+export function Trip({ play, onDone }: TripProps) {
   const root = useRef<HTMLDivElement>(null);
   const stage = useRef<HTMLDivElement>(null);
-  const ask = useRef<HTMLSpanElement>(null);
-  const askBox = useRef<HTMLParagraphElement>(null);
   const next = useRef<Shot[] | null>(null);
   const done = useRef(onDone);
   done.current = onDone;
@@ -197,7 +190,7 @@ export function Trip({ play, title, onDone }: TripProps) {
     let poll = 0;
     let stop: (() => void) | null = null;
     const begin = () => {
-      const ready = run.filter((s) => s.ready());
+      const ready = run.filter((s) => s.ready() && s.el instanceof HTMLVideoElement && s.el.readyState >= 3);
       if (ready.length < run.length && performance.now() - t0 < 1600) {
         poll = window.setTimeout(begin, 80);
         return;
@@ -205,14 +198,14 @@ export function Trip({ play, title, onDone }: TripProps) {
       stop = start(ready);
     };
     const start = (shots: Shot[]): (() => void) | null => {
-    if (reduced || !el || !box || shots.length < 4) {
+    if (reduced || !el || !box || shots.length < 3) {
       finish(shots.length ? shots[shots.length - 1].index : null);
       return null;
     }
 
     // every shot in place and hidden; a clip not buffered by now is cut as its still
     const layers: HTMLElement[] = shots.map((s) => {
-      const media = s.m.kind === 'clip' && (s.el as HTMLVideoElement).readyState < 3 ? s.still! : s.el;
+      const media = s.el;
       media.classList.add('trip-shot');
       box.appendChild(media);
       return media;
@@ -236,7 +229,6 @@ export function Trip({ play, title, onDone }: TripProps) {
     // the panel, as an inset of the field
     const inPanel = [panel.top - field.top, field.right - panel.right, field.bottom - panel.bottom, panel.left - field.left];
     Object.assign(el.style, { inset: 'auto', left: `${field.left}px`, top: `${field.top}px`, width: `${field.width}px`, height: `${field.height}px` });
-    if (askBox.current) askBox.current.style.inset = inPanel.map((v) => `${v}px`).join(' ');
     const stamp = document.querySelector('.stamp')?.getBoundingClientRect();
     const cx = (stamp ? stamp.left + stamp.width / 2 : W / 2) - field.left;
     const cy = (stamp ? stamp.top + stamp.height / 2 : H / 2) - field.top;
@@ -285,7 +277,6 @@ export function Trip({ play, title, onDone }: TripProps) {
     el.style.transition = 'none';
     el.style.clipPath = dropPath(cx, cy, r0, 0.08, 0, seed);
     el.classList.add('is-on');
-    if (ask.current) ask.current.textContent = title;
     const holds = shots.map(() => BEAT);
     cut(0);
     // the drop spreads from the M, its edge rough while it is small and smoothing as it reaches the print's edge
@@ -312,11 +303,9 @@ export function Trip({ play, title, onDone }: TripProps) {
       el.classList.add('is-frozen');
     });
     t += FREEZE;
-    // The way back, a question and its answer. The stopped frame draws in from the print to the white panel's own
-    // rectangle; the picture overexposes into the panel's paper, like a print bleaching to white, and the question
-    // comes up on it, alone and large. Then it is answered: the question glides up into its place at the head of the
-    // panel, the layer lifts away over the real panel (the same paper), and there are the answer's first words and
-    // the M.
+    // The way back. The stopped frame draws in from the print to the white panel's own rectangle; the picture
+    // overexposes into the panel's paper, like a print bleaching to white; then the layer lifts away over the real
+    // panel (the same paper), and there are the answer's first words and the M.
     at(t, () => {
       el.classList.remove('is-frozen');
       const outer = [0, 0, field.width, field.height];
@@ -327,19 +316,8 @@ export function Trip({ play, title, onDone }: TripProps) {
     });
     t += CONTRACT;
     at(t, () => el.classList.add('is-paper'));
-    t += BLEACH + ASK;
+    t += BLEACH;
     at(t, () => {
-      const q = ask.current;
-      const head = document.querySelector('.story-q');
-      if (q && head) {
-        const a = q.getBoundingClientRect();
-        const b = head.getBoundingClientRect();
-        const dx = b.left + b.width / 2 - (a.left + a.width / 2);
-        const dy = b.top + b.height / 2 - (a.top + a.height / 2);
-        const sc = parseFloat(getComputedStyle(head).fontSize) / parseFloat(getComputedStyle(q).fontSize);
-        q.style.transition = `transform ${SURFACE}ms cubic-bezier(0.65, 0, 0.35, 1)`;
-        q.style.transform = `translate(${dx}px, ${dy}px) scale(${sc})`;
-      }
       // the M and the answer come back underneath while the paper lifts off them
       done.current(shots[shots.length - 1].index);
       el.classList.add('is-gone');
@@ -351,10 +329,6 @@ export function Trip({ play, title, onDone }: TripProps) {
       el.style.transition = 'none';
       el.style.clipPath = '';
       for (const k of ['inset', 'left', 'top', 'width', 'height'] as const) el.style[k] = '';
-      if (ask.current) {
-        ask.current.style.transition = 'none';
-        ask.current.style.transform = '';
-      }
       for (const m of layers) {
         if (m instanceof HTMLVideoElement) m.pause();
         m.classList.remove('is-up');
@@ -383,11 +357,9 @@ export function Trip({ play, title, onDone }: TripProps) {
     <div className="trip" ref={root} aria-hidden="true">
       <div className="trip-frame" ref={stage} />
       <div className="trip-vignette" />
+      <div className="trip-light" />
       <div className="trip-grain" />
       <div className="trip-paper" />
-      <p className="trip-ask" ref={askBox}>
-        <span ref={ask} />
-      </p>
     </div>
   );
 }
