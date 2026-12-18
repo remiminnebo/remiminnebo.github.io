@@ -229,9 +229,27 @@ void main() {
     // block slips into the corner and a new one comes out of the corner behind; the corners hold still.
     vec2 g = (pDraw - m0) / cellSize - uFacadeShift - chainStep / cellSize;
     vec2 d = abs(fract(g + 0.5) - 0.5) * cellSize;
+    // Each strip ends at its corner block's fixed edge. A block's line sliding up to that edge (or away from it) is
+    // drawn as the edge itself until the two are a full lane apart: one line, never two side by side.
+    float merge = W + 2.0 * CLEAR + 3.0;
+    if (chainSide.x != 0.0) {
+      float de = min(abs(pDraw.x - m0.x), abs(pDraw.x - m1.x));
+      // how far the nearest sliding line is from each end's fixed edge
+      float s0 = abs(fract(-uFacadeShift.x - chainStep.x / cellSize.x + 0.5) - 0.5) * cellSize.x;
+      float s1 = abs(fract((m1.x - m0.x) / cellSize.x - uFacadeShift.x - chainStep.x / cellSize.x + 0.5) - 0.5) * cellSize.x;
+      bool nearEdge = (abs(pDraw.x - m0.x) < merge && s0 < merge) || (abs(pDraw.x - m1.x) < merge && s1 < merge);
+      if (nearEdge) d.x = 1e9;
+      d.x = min(d.x, de);
+    }
+    if (chainSide.y != 0.0) {
+      float de = min(abs(pDraw.y - m0.y), abs(pDraw.y - m1.y));
+      float s0 = abs(fract(-uFacadeShift.y - chainStep.y / cellSize.y + 0.5) - 0.5) * cellSize.y;
+      float s1 = abs(fract((m1.y - m0.y) / cellSize.y - uFacadeShift.y - chainStep.y / cellSize.y + 0.5) - 0.5) * cellSize.y;
+      bool nearEdge = (abs(pDraw.y - m0.y) < merge && s0 < merge) || (abs(pDraw.y - m1.y) < merge && s1 < merge);
+      if (nearEdge) d.y = 1e9;
+      d.y = min(d.y, de);
+    }
     float dg = min(d.x, d.y);
-    if (chainSide.x != 0.0) dg = min(dg, min(abs(pDraw.x - m0.x), abs(pDraw.x - m1.x)));
-    if (chainSide.y != 0.0) dg = min(dg, min(abs(pDraw.y - m0.y), abs(pDraw.y - m1.y)));
     line = ink(dg, W);
     dl = dg - W * 0.5;
   } else {
@@ -449,10 +467,12 @@ export function Tunnel({ ink, pulse, asked, travelling, wild, cut, mood }: Tunne
     const wind = [0.976, -0.217];
     let skyX = 0;
     let skyY = 0;
-    // the chain: now and then the facade's blocks step one place round the ring, on a stiff spring, with a clunk
+    // the chain: now and then the facade's blocks step one place round the ring, a crisp mechanical tick that
+    // lands exactly, with no overshoot to leave a line wobbling beside its neighbour
     let chain = 0;
-    let chainV = 0;
-    let chainTo = 0;
+    let chainFrom = 0;
+    let chainAt = -1;
+    const TICK = 460;
     let chainNext = performance.now() + (window.location.search.includes('chain') ? 1500 : 6000 + Math.random() * 5000);
     let speed = 0.12;
     let last = performance.now();
@@ -556,11 +576,19 @@ export function Tunnel({ ink, pulse, asked, travelling, wild, cut, mood }: Tunne
       skyX += wind[0] * drift * dt;
       skyY += wind[1] * drift * dt;
       if (!reduced && now > chainNext) {
-        chainTo += 1;
+        chainFrom = Math.round(chain);
+        chainAt = now;
         chainNext = now + 10000 + Math.random() * 15000;
       }
-      chainV += (55 * (chainTo - chain) - 9.5 * chainV) * dt;
-      chain += chainV * dt;
+      if (chainAt >= 0) {
+        const k = Math.min(1, (now - chainAt) / TICK);
+        // ease in and out: it gathers, slides, and seats
+        chain = chainFrom + (k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2);
+        if (k >= 1) {
+          chain = chainFrom + 1;
+          chainAt = -1;
+        }
+      }
 
       const [r, g, b] = rgb(inkRef.current);
       const k = 1 - Math.exp(-dt / 0.4);
