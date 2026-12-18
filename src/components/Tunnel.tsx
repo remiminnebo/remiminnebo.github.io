@@ -209,7 +209,7 @@ void main() {
   // Rects: the mouth (M) and the panel at the far end (R), the same shape about the same centre (stage.ts).
   vec2 m0 = uMouthR.xy, m1 = uMouthR.xy + uMouthR.zw;
   vec2 r0 = uWin.xy, r1 = uWin.xy + uWin.zw;
-  vec2 cellSize = (m1 - m0) / uCells;   // square cells: the facade's grid runs on into the box, one to one
+  vec2 cellSize = (m1 - m0) / uCells;   // near-square cells: the facade's grid runs on into the box, one to one
 
   float line = 0.0;
   float dl = 1e9;        // distance to the nearest line's edge, CSS px
