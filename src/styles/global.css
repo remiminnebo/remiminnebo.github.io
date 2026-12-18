@@ -278,8 +278,7 @@ button {
 }
 
 /* ————— the trip ————— */
-/* The emblem opened over the whole screen: history in hard cuts, real moments through one grade, each year flashed
-   in the corner, then a freeze frame on the last of them with the question across it. Trip.tsx lays the shots in .trip-frame. */
+/* The emblem opened over the whole screen: history in hard cuts, real moments through one grade, then a freeze frame on the last of them with the question across it. Trip.tsx lays the shots in .trip-frame. */
 .trip {
   position: fixed;
   inset: 0;
@@ -330,27 +329,6 @@ button {
   66% { translate: 43px -83px; }
   100% { translate: -17px 59px; }
 }
-
-/* the year, flashed in the corner at every cut */
-.trip-year {
-  position: absolute;
-  top: var(--pad);
-  left: var(--pad);
-  margin: 0;
-  font-family: var(--display);
-  font-size: clamp(30px, 4.6vw, 76px);
-  font-weight: 800;
-  letter-spacing: -0.04em;
-  line-height: 1;
-  font-variant-numeric: tabular-nums;
-  color: var(--paper);
-}
-.trip-year span { display: inline-block; background: var(--line); padding: 0.04em 0.14em 0.06em; }
-.trip-year span:empty { display: none; }
-.trip-year span.is-flash { animation: year-flash 0.18s steps(2) both; }
-.trip.is-frozen .trip-year { visibility: hidden; }
-
-@keyframes year-flash { from { translate: 0 -0.12em; } to { translate: 0 0; } }
 
 /* the freeze: the question slammed across the stopped frame on slabs of black */
 .trip-title {

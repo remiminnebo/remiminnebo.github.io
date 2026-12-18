@@ -7,21 +7,22 @@ const BASE = `${import.meta.env.BASE_URL}m/history/`;
 export const tripPlate = (i: number) => `${BASE}${(HISTORY[i] ?? HISTORY[0])?.id ?? '01'}.webp`;
 
 /**
- * The trip. When an answer begins to unfold, the emblem bursts open over the whole screen and history goes by in
- * hard cuts: real moments, photographs and film, eight of them, one from each stretch of time and shown in time's
- * order, all through the one grade (blue-black shadows, the royal blue in the middle, the paper in the lights), each
- * punched in and gone, its year flashed in the corner. It stops dead on the last of them, a freeze frame with the
- * question slammed across it, and falls back into the emblem; then the story begins.
+ * The trip. The moment a question is cast, the emblem bursts open over the whole screen and history goes by in
+ * hard cuts: real moments, photographs and film, fourteen of them drawn at random from the whole reel in no order,
+ * all through the one grade (blue-black shadows, the royal blue in the middle, the paper in the lights), each punched
+ * in and gone. It stops dead on the last of them, a freeze frame with the question slammed across it, and falls back
+ * into the emblem; then the story begins.
  *
  * The next run is chosen and loaded ahead, in the background: photographs decoded, clips buffered, so every cut is
  * instant. A clip that isn't ready by its cut is shown as its graded still instead.
  */
 
-const MOMENTS = 8;
-// how long each cut holds, in ms: quickening into the middle, easing out toward the freeze. Film holds longer.
-const BEATS = [300, 270, 240, 210, 210, 230, 260, 300];
-const FILM = 760;
-const FREEZE = 1100;
+const MOMENTS = 14;
+// how long each cut holds, in ms: a hard run that quickens to a blur in the middle, then breathes out toward the
+// freeze. Film holds longer.
+const BEATS = [420, 330, 270, 220, 180, 150, 130, 120, 130, 160, 210, 280, 380, 520];
+const FILM = 820;
+const FREEZE = 1400;
 const OPEN = 300;
 const CLOSE = 380;
 
@@ -30,32 +31,24 @@ type Shot = { m: Moment; index: number; el: HTMLImageElement | HTMLVideoElement;
 // moments shown in the last run sit the next one out, so the reel keeps turning over
 let lastRun = new Set<string>();
 
-/** Eight moments, one from each stretch of the timeline, a few of them film, each close in brightness to the last. */
+/** Fourteen moments drawn at random from the whole reel, in random order, a few of them film. */
 function choose(): Moment[] {
   const n = Math.min(MOMENTS, HISTORY.length);
-  const clipsWanted = 2 + (Math.random() < 0.5 ? 1 : 0);
-  const buckets = Array.from({ length: n }, (_, b) =>
-    HISTORY.slice(Math.floor((b * HISTORY.length) / n), Math.floor(((b + 1) * HISTORY.length) / n)),
-  );
-  // which stretches get film: among those that have any, picked at random
-  const filmy = buckets.map((bk, b) => (bk.some((m) => m.kind === 'clip') ? b : -1)).filter((b) => b >= 0);
-  const film = new Set(filmy.sort(() => Math.random() - 0.5).slice(0, clipsWanted));
-  const run: Moment[] = [];
-  let prev = 0.42;
-  for (const [b, bk] of buckets.entries()) {
-    let pool = bk.filter((m) => !lastRun.has(m.id));
-    if (!pool.length) pool = bk;
-    const kind = film.has(b) ? pool.filter((m) => m.kind === 'clip') : pool.filter((m) => m.kind === 'photo');
-    if (kind.length) pool = kind;
-    pool = [...pool].sort(() => Math.random() - 0.5);
-    const pick =
-      pool.find((m) => Math.abs(m.lum - prev) < 0.2) ??
-      [...pool].sort((a, c) => Math.abs(a.lum - prev) - Math.abs(c.lum - prev))[0];
-    if (pick) {
-      run.push(pick);
-      prev = pick.lum;
+  const shuffle = <T,>(xs: T[]) => {
+    const a = [...xs];
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
     }
-  }
+    return a;
+  };
+  // the last run's moments sit this one out where the reel allows, so it keeps turning over
+  const fresh = HISTORY.filter((m) => !lastRun.has(m.id));
+  const pool = fresh.length >= n ? fresh : HISTORY;
+  const clipsWanted = 3 + (Math.random() < 0.5 ? 1 : 0);
+  const clips = shuffle(pool.filter((m) => m.kind === 'clip')).slice(0, clipsWanted);
+  const photos = shuffle(pool.filter((m) => m.kind === 'photo')).slice(0, n - clips.length);
+  const run = shuffle([...clips, ...photos]);
   lastRun = new Set(run.map((m) => m.id));
   return run;
 }
@@ -99,7 +92,6 @@ interface TripProps {
 export function Trip({ play, title, onDone }: TripProps) {
   const root = useRef<HTMLDivElement>(null);
   const stage = useRef<HTMLDivElement>(null);
-  const year = useRef<HTMLSpanElement>(null);
   const caption = useRef<HTMLSpanElement>(null);
   const next = useRef<Shot[] | null>(null);
   const done = useRef(onDone);
@@ -120,7 +112,7 @@ export function Trip({ play, title, onDone }: TripProps) {
     const t = window.setTimeout(() => {
       if (w.requestIdleCallback) idle = w.requestIdleCallback(prepare);
       else prepare();
-    }, 3000);
+    }, 1100);
     return () => {
       window.clearTimeout(t);
       if (idle && w.cancelIdleCallback) w.cancelIdleCallback(idle);
@@ -134,15 +126,28 @@ export function Trip({ play, title, onDone }: TripProps) {
     const box = stage.current;
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (!next.current) prepare();
-    const shots = (next.current ?? []).filter((s) => s.ready());
+    const run = next.current ?? [];
     next.current = null;
     const finish = (picture: number | null) => {
       done.current(picture);
       prepare();
     };
+    // asked early, before the reel has arrived: it waits a beat for it rather than skip
+    const t0 = performance.now();
+    let poll = 0;
+    let stop: (() => void) | null = null;
+    const begin = () => {
+      const ready = run.filter((s) => s.ready());
+      if (ready.length < run.length && performance.now() - t0 < 1600) {
+        poll = window.setTimeout(begin, 80);
+        return;
+      }
+      stop = start(ready);
+    };
+    const start = (shots: Shot[]): (() => void) | null => {
     if (reduced || !el || !box || shots.length < 4) {
       finish(shots.length ? shots[shots.length - 1].index : null);
-      return;
+      return null;
     }
 
     // every shot in place and hidden; a clip not buffered by now is cut as its still
@@ -187,13 +192,6 @@ export function Trip({ play, title, onDone }: TripProps) {
       media.style.transition = `transform ${hold}ms cubic-bezier(0.2, 0.6, 0.35, 1)`;
       media.style.transform = `translate(${ox * 0.3}%, ${oy * 0.3}%) scale(${push ? 1.1 : 1.02})`;
       up = media;
-      const y = year.current;
-      if (y) {
-        y.textContent = String(shots[k].m.year);
-        y.classList.remove('is-flash');
-        void y.offsetWidth;
-        y.classList.add('is-flash');
-      }
     };
 
     el.style.transition = 'none';
@@ -242,6 +240,12 @@ export function Trip({ play, title, onDone }: TripProps) {
       timers.forEach((x) => window.clearTimeout(x));
       tidy();
     };
+    };
+    begin();
+    return () => {
+      window.clearTimeout(poll);
+      stop?.();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [play]);
 
@@ -250,9 +254,6 @@ export function Trip({ play, title, onDone }: TripProps) {
       <div className="trip-frame" ref={stage} />
       <div className="trip-vignette" />
       <div className="trip-grain" />
-      <p className="trip-year">
-        <span ref={year} />
-      </p>
       <p className="trip-title">
         <span ref={caption} />
       </p>

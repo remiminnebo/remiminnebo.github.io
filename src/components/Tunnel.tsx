@@ -37,7 +37,6 @@ uniform vec4 uWarpB;    // the same for the floor and the right wall
 uniform vec2 uFacadeShift; // the facade's grid slid off the mouth, in cells
 uniform float uChain;   // how far the facade's blocks have stepped round the ring, like a chain, in cells
 uniform float uKal;     // how far the sky has turned into a kaleidoscope, 0–1
-uniform float uPool;    // how far the sky has turned into a swimming pool, 0–1: now and then the sky is a Hockney pool
 uniform float uKalMode; // which: 0 bloom (eight folds, coarse dots), 1 deep (five folds of cells), 2 flux (six, twisting)
 uniform sampler2D uSkyTex; // the sky, photographed
 uniform vec2 uSkyTexSize; // its size in pixels; zero until it has loaded, and the drawn clouds stand in
@@ -121,57 +120,6 @@ vec3 gradeSky(vec3 c, float y) {
   float l = dot(c, vec3(0.299, 0.587, 0.114));
   vec3 duo = mix(uInk * 0.85, vec3(1.0, 0.975, 0.962), smoothstep(0.3, 0.98, l));
   return mix(c, duo, mix(0.5, 0.16, smoothstep(0.55, 0.92, l)));   // the blue taken further than the white
-}
-
-// The pool, as it is on a sunny afternoon: pale tiles under clear water, the floor wobbling as the surface moves,
-// and crawling over it the caustics, the net of sunlight the ripples focus onto the floor of every pool. Two nets
-// of light drift against each other and brighten where they cross; their edges split a hair by colour, as light does
-// through real water. The nets are the edges of moving Voronoi cells.
-vec2 vor(vec2 x) {
-  vec2 n = floor(x), f = fract(x);
-  float f1 = 8.0, f2 = 8.0;
-  for (int j = -1; j <= 1; j++) {
-    for (int i = -1; i <= 1; i++) {
-      vec2 g = vec2(float(i), float(j));
-      vec2 o = vec2(hash(n + g), hash(n + g + 31.7));
-      o = 0.5 + 0.42 * sin(uTime * 0.35 + 6.2831 * o);
-      float d = length(g + o - f);
-      if (d < f1) { f2 = f1; f1 = d; } else if (d < f2) { f2 = d; }
-    }
-  }
-  return vec2(f1, f2);
-}
-float caustic(vec2 uv) {
-  float t = uTime;
-  vec2 w = vec2(fbm(uv * 0.7 + t * 0.05), fbm(uv * 0.7 + 4.1 - t * 0.04)) - 0.5;
-  vec2 a = vor(uv + w * 0.7 + vec2(t * 0.07, t * 0.05));
-  vec2 b = vor(uv * 1.41 + w * 0.9 - vec2(t * 0.06, -t * 0.08) + 3.1);
-  float la = 1.0 - smoothstep(0.0, 0.16, a.y - a.x);
-  float lb = 1.0 - smoothstep(0.0, 0.2, b.y - b.x);
-  la *= la;
-  lb *= lb;
-  return la * 0.55 + lb * 0.35 + la * lb * 1.1;
-}
-vec3 pool(vec2 p) {
-  float s = max(uView.y, 1.0);
-  float t = uTime;
-  vec2 uv = p / s * vec2(2.6, 3.4);
-  // the floor, seen through a moving surface
-  vec2 f = uv + (vec2(fbm(uv * 1.3 + t * 0.12), fbm(uv * 1.3 + 9.0 - t * 0.1)) - 0.5) * 0.06;
-  vec2 tile = f * 7.0;
-  vec2 gd = abs(fract(tile) - 0.5);
-  float grout = smoothstep(0.465, 0.5, max(gd.x, gd.y));
-  float depth = smoothstep(0.0, 1.0, p.y / s);
-  vec3 water = mix(vec3(0.4, 0.79, 0.87), vec3(0.11, 0.5, 0.71), depth);      // the shallow end down to the deep
-  water *= 1.0 + 0.06 * (hash(floor(tile)) - 0.5);                           // each tile its own glaze
-  water = mix(water, water * vec3(0.8, 0.86, 0.9), grout * 0.55);
-  vec2 split = vec2(0.0045, 0.0015);
-  float cr = caustic(f + split), cb = caustic(f - split);
-  vec3 light = vec3(cr, 0.5 * (cr + cb), cb);
-  vec3 col = water + light * vec3(0.5, 0.56, 0.55) * (1.0 - 0.4 * depth);
-  // the surface: a faint sheen of sky drifting over it
-  col = mix(col, vec3(0.86, 0.95, 1.0), 0.07 * smoothstep(0.55, 0.85, fbm(uv * 0.9 + vec2(t * 0.03, 0.0))));
-  return clamp(col, 0.0, 1.0);
 }
 
 // One halftone dot screen, rotated like a riso blue plate. k = ink coverage 0..1.
@@ -311,12 +259,6 @@ void main() {
   float pan = photo ? photoPan(cover) : 0.0;
   vec2 q = (photo ? p + vec2(pan, 0.0) : p + uSky) + vec2(1.0, -0.5) - bend;
   vec3 col = photo ? gradeSky(skyPhoto(p - bend - chainStep, cover, pan), p.y / uView.y) : skyColor(q - chainStep, p.y / uView.y);
-  if (uPool > 0.001) {
-    // the sky turns into the pool along a slow, flowing front, as if the water were rising through it
-    float front = fbm(p / max(uView.y, 1.0) * 1.6 + 11.0) * 0.6 + (1.0 - p.y / max(uView.y, 1.0)) * 0.4;
-    float k = smoothstep(front - 0.08, front + 0.08, uPool * 1.2 - 0.1);
-    if (k > 0.0) col = mix(col, pool(p - bend), k);
-  }
   float pitchScale = 1.0;
   float screen = 0.07;
   // A strong answer folds the sky into a kaleidoscope about the panel: the same sheet, mirrored round and round.
@@ -459,7 +401,7 @@ export function Tunnel({ ink, pulse, asked, travelling, wild, cut, mood }: Tunne
     const u = (n: string) => gl.getUniformLocation(prog, n);
     const U = {
       view: u('uView'), dpr: u('uDpr'), time: u('uTime'), sky: u('uSky'), mouthR: u('uMouthR'), print: u('uPrint'), cells: u('uCells'),
-      flowOn: u('uFlowOn'), kal: u('uKal'), kalMode: u('uKalMode'), pool: u('uPool'), skyTex: u('uSkyTex'), skyTexSize: u('uSkyTexSize'),
+      flowOn: u('uFlowOn'), kal: u('uKal'), kalMode: u('uKalMode'), skyTex: u('uSkyTex'), skyTexSize: u('uSkyTexSize'),
       warpA: u('uWarpA'), warpB: u('uWarpB'), facadeShift: u('uFacadeShift'), chain: u('uChain'),
       win: u('uWin'), ink: u('uInk'), paper: u('uPaper'), line: u('uLine'), rip: u('uRip'),
     };
@@ -523,10 +465,6 @@ export function Tunnel({ ink, pulse, asked, travelling, wild, cut, mood }: Tunne
     let ripNext = 0;
     let kal = 0;
     let kalMode = 0;
-    let pool = 0;
-    let poolOn = false;
-    // the first time comes soon; ?pool brings it straight away
-    let poolNext = performance.now() + (window.location.search.includes('pool') ? 1500 : 18000 + Math.random() * 14000);
     let depth = 0;      // how far the panel has been knocked back, as a fraction of its size
     let depthV = 0;
     let streak = 0;
@@ -650,14 +588,6 @@ export function Tunnel({ ink, pulse, asked, travelling, wild, cut, mood }: Tunne
       kal += ((m ? 1 : 0) - kal) * (1 - Math.exp(-dt / (m ? 1.4 : 0.6)));
       gl.uniform1f(U.kal, reduced ? (m ? 1 : 0) : kal);
       gl.uniform1f(U.kalMode, kalMode);
-      // now and then, while nothing else is happening to the sky, it becomes a swimming pool for a while, then sky again
-      if (!m && !reduced && now > poolNext) {
-        if (!poolOn) { poolOn = true; poolNext = now + 14000 + Math.random() * 10000; }
-        else { poolOn = false; poolNext = now + 45000 + Math.random() * 60000; }
-      }
-      if (m && poolOn) { poolOn = false; poolNext = now + 30000; }
-      pool += ((poolOn ? 1 : 0) - pool) * (1 - Math.exp(-dt / 2.2));
-      gl.uniform1f(U.pool, pool);
       if (win) gl.uniform4f(U.win, win.left, win.top, win.width, win.height);
       else gl.uniform4f(U.win, w / 2 - 1, h / 2 - 1, 2, 2);
       gl.uniform3f(U.ink, curInk[0], curInk[1], curInk[2]);

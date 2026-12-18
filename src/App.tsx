@@ -175,8 +175,8 @@ function App() {
     setPhase('thinking');
     setAsked((n) => n + 1);
     shareIdRef.current = null;
-
-    let unfolding = false;
+    // the moment the question is cast, history goes by: the cut-show is the oracle thinking
+    startTrip();
     try {
       const result = await streamChat({
         message,
@@ -187,10 +187,6 @@ function App() {
             ? { challengeId: challenge.challengeId, challengeAnswer }
             : undefined,
         onChunk: (full) => {
-          if (!unfolding) {
-            unfolding = true;
-            startTrip();
-          }
           setPhase('streaming');
           setAnswer(full);
         },
