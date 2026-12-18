@@ -10,7 +10,7 @@ export const tripPlate = (i: number) => `${BASE}${(HISTORY[i] ?? HISTORY[0])?.id
 /**
  * The trip. The moment a question is cast, the emblem bursts open across the whole print and history goes by in
  * hard cuts: real moments, photographs and film, fourteen of them drawn at random from the whole reel in no order,
- * all through the one grade. Every shot is still and full frame: no pans, zooms or drift, only the cut. It stops dead
+ * all through the one grade. Every shot is still and full frame (no pans, zooms or drift), each melting into the next. It stops dead
  * on the last of them, draws in to the white panel and bleaches into its paper, where the question comes up alone;
  * then it is answered: the question takes its place at the panel's head and the story begins.
  *
@@ -19,12 +19,68 @@ export const tripPlate = (i: number) => `${BASE}${(HISTORY[i] ?? HISTORY[0])?.id
  */
 
 const MOMENTS = 14;
-// every cut holds the same beat, photograph or film, so the reel flashes like a strobe
-const BEAT = 190;
+// every shot holds the same beat, photograph or film; each melts into the next over most of it, so the reel
+// pulses rather than strobes
+const BEAT = 210;
+const DISSOLVE = 140;
 const FREEZE = 700;
-const OPEN = 300;
-// the way back: the frame draws in to the panel and bleaches into its paper, the question comes up, then it is answered
-const CONTRACT = 580;
+// it opens as a drop of ink from the M, spreading to the print's edge
+const OPEN = 620;
+// the way back: the frame draws in to the panel like a settling liquid and bleaches into its paper, the question
+// comes up, then it is answered
+const CONTRACT = 820;
+
+const easeInOut = (k: number) => (k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2);
+const clamp01 = (k: number) => Math.min(1, Math.max(0, k));
+
+/** A drop of ink: a circle whose edge breathes, rough when small and smoothing as it spreads. */
+function dropPath(cx: number, cy: number, r: number, rough: number, t: number, seed: number) {
+  const N = 72;
+  const pts: string[] = [];
+  for (let i = 0; i < N; i++) {
+    const a = (i / N) * Math.PI * 2;
+    const w =
+      0.55 * Math.sin(3 * a + seed + t * 1.7) +
+      0.3 * Math.sin(5 * a - seed * 1.3 - t * 2.3) +
+      0.15 * Math.sin(9 * a + seed * 0.7 + t * 3.1);
+    const rr = r * (1 + rough * w);
+    pts.push(`${(cx + Math.cos(a) * rr).toFixed(1)}px ${(cy + Math.sin(a) * rr).toFixed(1)}px`);
+  }
+  return `polygon(${pts.join(',')})`;
+}
+
+/**
+ * A rectangle drawn in to another like a settling liquid: points along each side travel to the same place on the
+ * inner rectangle's side, each a little behind or ahead of its neighbours, so the edges ripple on the way and land
+ * dead straight.
+ */
+function settlePath(outer: number[], inner: number[], k: number, seed: number) {
+  const [ox0, oy0, ox1, oy1] = outer;
+  const [ix0, iy0, ix1, iy1] = inner;
+  const M = 18;
+  const LAG = 0.12;
+  const pts: string[] = [];
+  const corners = [
+    [[ox0, oy0], [ox1, oy0], [ix0, iy0], [ix1, iy0]],
+    [[ox1, oy0], [ox1, oy1], [ix1, iy0], [ix1, iy1]],
+    [[ox1, oy1], [ox0, oy1], [ix1, iy1], [ix0, iy1]],
+    [[ox0, oy1], [ox0, oy0], [ix0, iy1], [ix0, iy0]],
+  ];
+  corners.forEach(([a, b, c, d], side) => {
+    for (let j = 0; j < M; j++) {
+      const f = j / M;
+      const u = (side + f) / 4;
+      const lag = LAG * (0.5 + 0.5 * Math.sin(u * Math.PI * 2 * 2 + seed));
+      const p = easeInOut(clamp01((k - lag) / (1 - LAG)));
+      const x0 = a[0] + (b[0] - a[0]) * f;
+      const y0 = a[1] + (b[1] - a[1]) * f;
+      const x1 = c[0] + (d[0] - c[0]) * f;
+      const y1 = c[1] + (d[1] - c[1]) * f;
+      pts.push(`${(x0 + (x1 - x0) * p).toFixed(1)}px ${(y0 + (y1 - y0) * p).toFixed(1)}px`);
+    }
+  });
+  return `polygon(${pts.join(',')})`;
+}
 const BLEACH = 500;
 const ASK = 1000;      // the question, alone on the paper, long enough to read
 const SURFACE = 560;
@@ -48,8 +104,8 @@ function choose(): Moment[] {
   // the last run's moments sit this one out where the reel allows, so it keeps turning over
   const fresh = HISTORY.filter((m) => !lastRun.has(m.id));
   const pool = fresh.length >= n ? fresh : HISTORY;
-  const clipsWanted = 3 + (Math.random() < 0.5 ? 1 : 0);
-  const clips = shuffle(pool.filter((m) => m.kind === 'clip')).slice(0, clipsWanted);
+  // film first: every run is as much moving footage as the reel holds, and photographs only fill what film can't
+  const clips = shuffle(HISTORY.filter((m) => m.kind === 'clip')).slice(0, n);
   const photos = shuffle(pool.filter((m) => m.kind === 'photo')).slice(0, n - clips.length);
   const run = shuffle([...clips, ...photos]);
   lastRun = new Set(run.map((m) => m.id));
@@ -163,8 +219,8 @@ export function Trip({ play, title, onDone }: TripProps) {
     });
 
     // It plays across the whole print: the panel, the box's walls and the facade's ring, right out to the heavy
-    // rule round the print, which stays as the screen's frame. It opens out of the emblem: a circle from its centre,
-    // growing to fill it.
+    // rule round the print, which stays as the screen's frame. It opens out of the emblem as a drop of ink from its
+    // centre, spreading to fill it.
     const W = window.innerWidth;
     const H = window.innerHeight;
     const [ex, ey, ew, eh] = computeStage(W, H).print;
@@ -188,35 +244,61 @@ export function Trip({ play, title, onDone }: TripProps) {
     const r1 = Math.hypot(Math.max(cx, field.width - cx), Math.max(cy, field.height - cy));
     const timers: number[] = [];
     const at = (ms: number, fn: () => void) => timers.push(window.setTimeout(fn, ms));
-    let up: HTMLElement | null = null;
-    const lower = () => {
-      if (!up) return;
-      up.classList.remove('is-up');
-      if (up instanceof HTMLVideoElement) up.pause();
-      up = null;
+    let raf = 0;
+    // a shape traced frame by frame over ms, k running 0 to 1
+    const trace = (ms: number, draw: (k: number, s: number) => void, then?: () => void) => {
+      cancelAnimationFrame(raf);
+      const t0 = performance.now();
+      const step = (now: number) => {
+        const k = clamp01((now - t0) / ms);
+        draw(k, (now - t0) / 1000);
+        if (k < 1) raf = requestAnimationFrame(step);
+        else then?.();
+      };
+      raf = requestAnimationFrame(step);
     };
+    const seed = Math.random() * 10;
+    let up: HTMLElement | null = null;
 
-    // a clean cut: the shot is simply there, full frame and still; nothing pans, zooms or drifts
+    // Each shot melts into the next: the new one rises through the old over the dissolve, a breath of light
+    // passing through as it does, and only then is the old one let go. Every shot is still and full frame; nothing
+    // pans, zooms or drifts.
     const cut = (k: number) => {
       const media = layers[k];
-      lower();
+      const prev = up;
+      media.style.zIndex = String(k + 1);
       media.classList.add('is-up');
       if (media instanceof HTMLVideoElement) {
         media.currentTime = 0;
         media.play().catch(() => {});
       }
       up = media;
+      if (prev) {
+        at(DISSOLVE + 20, () => {
+          prev.classList.remove('is-up');
+          if (prev instanceof HTMLVideoElement) prev.pause();
+        });
+      }
     };
 
+    el.style.setProperty('--dissolve', `${DISSOLVE}ms`);
     el.style.transition = 'none';
-    el.style.clipPath = `circle(${r0}px at ${cx}px ${cy}px)`;
+    el.style.clipPath = dropPath(cx, cy, r0, 0.08, 0, seed);
     el.classList.add('is-on');
     if (ask.current) ask.current.textContent = title;
     const holds = shots.map(() => BEAT);
     cut(0);
-    void el.offsetWidth;
-    el.style.transition = `clip-path ${OPEN}ms cubic-bezier(0.7, 0, 0.84, 0)`;
-    el.style.clipPath = `circle(${r1}px at ${cx}px ${cy}px)`;
+    // the drop spreads from the M, its edge rough while it is small and smoothing as it reaches the print's edge
+    trace(
+      OPEN,
+      (k, s) => {
+        const e = easeInOut(k);
+        el.style.clipPath = dropPath(cx, cy, r0 + (r1 * 1.12 - r0) * e, 0.09 * (1 - e * 0.85), s, seed);
+      },
+      () => {
+        el.style.clipPath = 'none';
+      },
+    );
 
     let t = OPEN + holds[0];
     for (let k = 1; k < shots.length; k++) {
@@ -237,11 +319,11 @@ export function Trip({ play, title, onDone }: TripProps) {
     // the M.
     at(t, () => {
       el.classList.remove('is-frozen');
-      el.style.transition = 'none';
-      el.style.clipPath = 'inset(0px 0px 0px 0px)';
-      void el.offsetWidth;
-      el.style.transition = `clip-path ${CONTRACT}ms cubic-bezier(0.76, 0, 0.24, 1)`;
-      el.style.clipPath = `inset(${inPanel.map((v) => `${v}px`).join(' ')})`;
+      const outer = [0, 0, field.width, field.height];
+      const inner = [inPanel[3], inPanel[0], field.width - inPanel[1], field.height - inPanel[2]];
+      trace(CONTRACT, (k) => {
+        el.style.clipPath = settlePath(outer, inner, k, seed);
+      });
     });
     t += CONTRACT;
     at(t, () => el.classList.add('is-paper'));
@@ -264,8 +346,10 @@ export function Trip({ play, title, onDone }: TripProps) {
     });
     t += SURFACE;
     const tidy = () => {
+      cancelAnimationFrame(raf);
       el.classList.remove('is-on', 'is-frozen', 'is-paper', 'is-gone');
       el.style.transition = 'none';
+      el.style.clipPath = '';
       for (const k of ['inset', 'left', 'top', 'width', 'height'] as const) el.style[k] = '';
       if (ask.current) {
         ask.current.style.transition = 'none';
@@ -274,6 +358,7 @@ export function Trip({ play, title, onDone }: TripProps) {
       for (const m of layers) {
         if (m instanceof HTMLVideoElement) m.pause();
         m.classList.remove('is-up');
+        m.style.zIndex = '';
         m.remove();
       }
     };
