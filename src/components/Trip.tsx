@@ -18,10 +18,8 @@ export const tripPlate = (i: number) => `${BASE}${(HISTORY[i] ?? HISTORY[0])?.id
  */
 
 const MOMENTS = 14;
-// how long each cut holds, in ms: a hard run that quickens to a blur in the middle, then breathes out toward the
-// freeze. Film holds longer.
-const BEATS = [420, 330, 270, 220, 180, 150, 130, 120, 130, 160, 210, 280, 380, 520];
-const FILM = 820;
+// every cut holds the same beat, photograph or film, so the reel flashes like a strobe
+const BEAT = 190;
 const FREEZE = 1400;
 const OPEN = 300;
 const CLOSE = 380;
@@ -190,7 +188,7 @@ export function Trip({ play, title, onDone }: TripProps) {
     el.style.clipPath = `circle(${r0}px at ${cx}px ${cy}px)`;
     el.classList.add('is-on');
     if (caption.current) caption.current.textContent = title;
-    const holds = shots.map((s, k) => Math.max(BEATS[k] ?? 240, s.m.kind === 'clip' && layers[k] === s.el ? FILM : 0));
+    const holds = shots.map(() => BEAT);
     cut(0);
     void el.offsetWidth;
     el.style.transition = `clip-path ${OPEN}ms cubic-bezier(0.7, 0, 0.84, 0)`;
