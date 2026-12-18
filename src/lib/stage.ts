@@ -1,22 +1,25 @@
 /**
  * The stage: one fixed composition that scales to fit the window instead of stretching to it.
  *
- * Concentric bands, each the same depth all the way round, like a print in its mount:
+ * Concentric rings, like a print in its mount:
  *   the paper border round the whole sheet;
  *   the print, ending in a black rule;
- *   the facade, a grid of square cells round the mouth;
- *   the mouth, a block of nx by ny of those cells, where the facade turns into the box;
- *   the box's walls, one depth on all four sides, so its corner edges are true mitres;
+ *   the facade, a ring of cells round the mouth;
+ *   the box's walls, running from the mouth in to the panel;
  *   the panel, hung at the box's far end.
- * The grid keeps a fixed number of cells across the window's short side and takes as many along the long side as
- * fit most closely, so the facade's band comes out as even as square cells allow. Every point on the mouth meets its
- * own point on the panel, and the whole drawing is symmetrical about the middle of the window.
+ * The two rings, the facade and the walls, are one depth, the same on all four sides: the outer ring and the inner
+ * ring read as equal steps into the distance, and the box's corner edges are true mitres. The mouth is divided into a
+ * fixed number of cells across the window's short side and as many along the long side as come closest to square;
+ * the cells give a little from square so the rings never have to. Every point on the mouth meets its own point on
+ * the panel, and the whole drawing is symmetrical about the middle of the window.
  */
 export interface Stage {
   nx: number;
   ny: number;
-  /** One cell, CSS px. */
-  cell: number;
+  /** One cell, across and down, CSS px: near square. */
+  cell: [number, number];
+  /** The depth of each ring, the facade's and the walls', CSS px. */
+  ring: number;
   /** The paper border round the print, CSS px. */
   border: number;
   /** The print, inside the border: x, y, w, h in CSS px. */
@@ -33,36 +36,32 @@ export function computeStage(w: number, h: number): Stage {
   const border = Math.round(Math.max(10, Math.min(w, h) * 0.022));
   const pw = w - 2 * border;
   const ph = h - 2 * border;
-  const margin = Math.max(32, Math.min(pw, ph) * 0.095);
-  const aw = pw - 2 * margin;
-  const ah = ph - 2 * margin;
   const phone = w < 600;
+  // one depth for both rings; phones keep it shallower, so there is room to read
+  const ring = Math.max(22, Math.min(pw, ph) * (phone ? 0.075 : 0.11));
+  const mw = pw - 2 * ring;
+  const mh = ph - 2 * ring;
   let nx: number;
   let ny: number;
-  if (aw >= ah * 0.8) {
+  if (mw >= mh * 0.8) {
     ny = 4;
-    nx = Math.max(4, Math.round(aw / (ah / ny)));
+    nx = Math.max(4, Math.round((ny * mw) / mh));
   } else {
     nx = phone ? 2 : 3;
-    ny = Math.max(4, Math.round(ah / (aw / nx)));
+    ny = Math.max(4, Math.round((nx * mh) / mw));
   }
-  const cell = Math.min(aw / nx, ah / ny);
-  const mw = cell * nx;
-  const mh = cell * ny;
-  // How deep the walls are: deep at rest, shallower once a question is asked, the panel coming forward. Phones keep
-  // them shallow, so there is room to read.
-  const short = Math.min(mw, mh);
-  const rest = short * (phone ? 0.1 : 0.16);
-  const on = short * (phone ? 0.05 : 0.08);
+  // once a question is asked the panel comes forward and the walls grow shallower
+  const on = ring * 0.5;
   return {
     nx,
     ny,
-    cell,
+    cell: [mw / nx, mh / ny],
+    ring,
     border,
     print: [border, border, pw, ph],
-    band: [(pw - mw) / 2, (ph - mh) / 2],
-    mouth: [(w - mw) / 2, (h - mh) / 2, mw, mh],
-    panel: { w: mw - 2 * rest, h: mh - 2 * rest, wOn: mw - 2 * on, hOn: mh - 2 * on },
+    band: [ring, ring],
+    mouth: [border + ring, border + ring, mw, mh],
+    panel: { w: mw - 2 * ring, h: mh - 2 * ring, wOn: mw - 2 * on, hOn: mh - 2 * on },
   };
 }
 
