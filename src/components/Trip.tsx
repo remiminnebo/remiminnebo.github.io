@@ -8,7 +8,7 @@ const BASE = `${import.meta.env.BASE_URL}m/history/`;
 export const tripPlate = (i: number) => `${BASE}${(HISTORY[i] ?? HISTORY[0])?.id ?? '01'}.webp`;
 
 /**
- * The trip. The moment a question is cast, the emblem bursts open across the box and history goes by in
+ * The trip. The moment a question is cast, the emblem bursts open across the whole print and history goes by in
  * hard cuts: real moments, photographs and film, fourteen of them drawn at random from the whole reel in no order,
  * all through the one grade. Every shot is still and full frame: no pans, zooms or drift, only the cut. It stops dead
  * on the last of them, draws in to the white panel and bleaches into its paper, where the question comes up alone;
@@ -162,12 +162,16 @@ export function Trip({ play, title, onDone }: TripProps) {
       return media;
     });
 
-    // It plays in the box: the white panel and the walls round it, out to the facade's ring, which stays in the
-    // sky all round as the screen's frame. It opens out of the emblem: a circle from its centre, growing to fill it.
+    // It plays across the whole print: the panel, the box's walls and the facade's ring, right out to the heavy
+    // rule round the print, which stays as the screen's frame. It opens out of the emblem: a circle from its centre,
+    // growing to fill it.
     const W = window.innerWidth;
     const H = window.innerHeight;
-    const [mx, my, mw, mh] = computeStage(W, H).mouth;
-    const field = new DOMRect(mx, my, mw, mh);
+    const [ex, ey, ew, eh] = computeStage(W, H).print;
+    const RULE = 2; // half the print's rule, left showing
+    const field = new DOMRect(ex + RULE, ey + RULE, ew - 2 * RULE, eh - 2 * RULE);
+    const mw = field.width;
+    const mh = field.height;
     // the panel's size once asked (it may still be growing to it), centred, as the stage always is
     const css = getComputedStyle(document.documentElement);
     const pw = parseFloat(css.getPropertyValue('--panel-w-on')) || mw;
@@ -226,7 +230,7 @@ export function Trip({ play, title, onDone }: TripProps) {
       el.classList.add('is-frozen');
     });
     t += FREEZE;
-    // The way back, a question and its answer. The stopped frame draws in from the box to the white panel's own
+    // The way back, a question and its answer. The stopped frame draws in from the print to the white panel's own
     // rectangle; the picture overexposes into the panel's paper, like a print bleaching to white, and the question
     // comes up on it, alone and large. Then it is answered: the question glides up into its place at the head of the
     // panel, the layer lifts away over the real panel (the same paper), and there are the answer's first words and
