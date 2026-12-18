@@ -1,132 +1,83 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import type { HistoryItem } from '../hooks/useHistory.ts';
-import { IconCopy, IconPin, IconTrash } from './icons.tsx';
 
-interface HistoryPanelProps {
+interface HistoryListProps {
+  /** Already filtered by what is typed in the field, pinned first, newest first. */
   items: HistoryItem[];
-  sorted: (query: string) => HistoryItem[];
+  total: number;
+  query: string;
   onSelect: (item: HistoryItem) => void;
   onTogglePin: (id: string) => void;
   onRemove: (id: string) => void;
   onClear: () => void;
-  onCopy: (item: HistoryItem) => void;
-  onClose: () => void;
 }
 
-export function HistoryPanel({
-  items,
-  sorted,
-  onSelect,
-  onTogglePin,
-  onRemove,
-  onClear,
-  onCopy,
-  onClose,
-}: HistoryPanelProps) {
-  const [query, setQuery] = useState('');
-  const [focusIdx, setFocusIdx] = useState(0);
-  const [closing, setClosing] = useState(false);
-  const listRef = useRef<HTMLDivElement>(null);
-  const filtered = sorted(query);
+/** "3 days ago", "just now": a quiet relative time for the margin. */
+function ago(ts: number) {
+  const s = Math.round((Date.now() - ts) / 1000);
+  if (s < 60) return 'just now';
+  const m = Math.round(s / 60);
+  if (m < 60) return `${m} min ago`;
+  const h = Math.round(m / 60);
+  if (h < 24) return `${h} h ago`;
+  const d = Math.round(h / 24);
+  if (d < 30) return d === 1 ? 'yesterday' : `${d} days ago`;
+  return new Date(ts).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+}
 
-  const close = () => {
-    setClosing(true);
-    setTimeout(onClose, 220);
-  };
+/**
+ * What you asked before, laid out on the panel itself: one question to a line, the time in the margin. The field at
+ * the foot of the panel searches it; Enter opens the first.
+ */
+export function HistoryList({ items, total, query, onSelect, onTogglePin, onRemove, onClear }: HistoryListProps) {
+  const [sure, setSure] = useState(false);
 
-  useEffect(() => {
-    listRef.current?.focus();
-    setFocusIdx(0);
-  }, [query]);
-
-  const handleKey = (e: React.KeyboardEvent) => {
-    if (e.key === 'Escape') {
-      close();
-      return;
-    }
-    if (!filtered.length) return;
-    if (e.key === 'ArrowDown') {
-      e.preventDefault();
-      setFocusIdx((i) => Math.min(i + 1, filtered.length - 1));
-    } else if (e.key === 'ArrowUp') {
-      e.preventDefault();
-      setFocusIdx((i) => Math.max(i - 1, 0));
-    } else if (e.key === 'Enter') {
-      e.preventDefault();
-      const item = filtered[focusIdx];
-      if (item) {
-        onSelect(item);
-        close();
-      }
-    }
-  };
+  if (total === 0) {
+    return <p className="past-empty">Nothing asked yet.</p>;
+  }
 
   return (
-    <>
-      <div className={`panel-scrim ${closing ? 'closing' : ''}`} onClick={close} />
-      <div className={`history-panel ${closing ? 'closing' : ''}`} role="dialog" aria-label="History">
-        <div className="history-head">
-          <h2>
-            History<span className="count">{items.length}</span>
-          </h2>
-          {items.length > 0 && (
-            <button className="history-clear" onClick={onClear}>
-              Clear all
-            </button>
-          )}
-        </div>
-        <input
-          className="history-search"
-          placeholder="Search the past…"
-          aria-label="Search history"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          onKeyDown={handleKey}
-        />
-        <div className="history-list" ref={listRef} tabIndex={0} onKeyDown={handleKey} role="listbox">
-          {filtered.length === 0 && <div className="history-empty">Nothing here yet. Ask something.</div>}
-          {filtered.map((item, idx) => (
-            <div
-              key={item.id}
-              role="option"
-              aria-selected={focusIdx === idx}
-              className={`history-item ${focusIdx === idx ? 'focused' : ''}`}
-              onClick={() => {
-                onSelect(item);
-                close();
-              }}
-            >
-              <div className="hq">
-                {item.pinned && (
-                  <span style={{ color: 'var(--accent)', marginRight: 6, verticalAlign: 'middle' }}>
-                    <IconPin size={12} />
-                  </span>
-                )}
+    <div className="past">
+      {items.length === 0 ? (
+        <p className="past-empty">Nothing you asked matches “{query.trim()}”.</p>
+      ) : (
+        <ol className="past-list">
+          {items.map((item) => (
+            <li key={item.id} className={`past-item ${item.pinned ? 'pinned' : ''}`}>
+              <button className="past-q" onClick={() => onSelect(item)}>
                 {item.question}
-              </div>
-              <div className="ha">{item.answer}</div>
-              <div className="ht">{new Date(item.ts).toLocaleString()}</div>
-              <div className="h-actions" onClick={(e) => e.stopPropagation()}>
-                <button onClick={() => onCopy(item)} title="Copy" aria-label="Copy conversation">
-                  <IconCopy size={15} />
-                </button>
-                <button
-                  onClick={() => onTogglePin(item.id)}
-                  className={item.pinned ? 'pinned' : ''}
-                  title={item.pinned ? 'Unpin' : 'Pin'}
-                  aria-pressed={!!item.pinned}
-                  aria-label={item.pinned ? 'Unpin' : 'Pin'}
-                >
-                  <IconPin />
-                </button>
-                <button onClick={() => onRemove(item.id)} className="danger" title="Delete" aria-label="Delete">
-                  <IconTrash />
-                </button>
-              </div>
-            </div>
+              </button>
+              <span className="past-meta">
+                <span className="past-when">{item.pinned ? 'kept' : ago(item.ts)}</span>
+                {/* in the same place as the time, shown instead of it while the line is touched */}
+                <span className="past-acts">
+                  <button className="word" onClick={() => onTogglePin(item.id)} aria-pressed={!!item.pinned}>
+                    {item.pinned ? 'unkeep' : 'keep'}
+                  </button>
+                  <button className="word" onClick={() => onRemove(item.id)}>
+                    remove
+                  </button>
+                </span>
+              </span>
+            </li>
           ))}
-        </div>
-      </div>
-    </>
+        </ol>
+      )}
+
+      <button
+        className="word past-clear"
+        onClick={() => {
+          if (sure) {
+            onClear();
+            setSure(false);
+          } else {
+            setSure(true);
+          }
+        }}
+        onBlur={() => setSure(false)}
+      >
+        {sure ? 'forget everything — sure?' : 'forget everything'}
+      </button>
+    </div>
   );
 }

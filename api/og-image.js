@@ -50,10 +50,9 @@ export default async function handler(req, res) {
   if (Array.isArray(id)) id = id[0];
 
   let question = '';
-  let answer = '';
   if (id && typeof id === 'string') {
-    ({ question, answer } = await loadConversationById(id));
+    ({ question } = await loadConversationById(id));
   }
 
-  res.send(buildOgSvg({ question, answer }));
+  res.send(buildOgSvg({ question }));
 }

@@ -9,7 +9,7 @@ interface ChallengeCardProps {
 
 export function ChallengeCard({ challenge, answer, onAnswer, onSubmit }: ChallengeCardProps) {
   return (
-    <div className="challenge-card glass">
+    <div className="challenge-card">
       <p className="c-title">A toll at the gate.</p>
       <p className="c-q">Solve to continue: {challenge.question} = ?</p>
       <div className="c-row">
@@ -23,8 +23,9 @@ export function ChallengeCard({ challenge, answer, onAnswer, onSubmit }: Challen
             if (e.key === 'Enter' && answer) onSubmit();
           }}
         />
-        <button className="share-copy" onClick={onSubmit} disabled={!answer}>
-          Pass
+        <button className={`word pill ask-hint ${answer ? 'visible' : ''}`} onClick={onSubmit} disabled={!answer}>
+          pass
+          <span aria-hidden="true">↵</span>
         </button>
       </div>
     </div>

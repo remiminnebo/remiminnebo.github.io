@@ -64,10 +64,7 @@ export default async function handler(req, res) {
   // Always use share ID for OG image to ensure validation and security
   const imagePng = share && uuidRegex.test(share)
     ? `https://minnebo-ai.vercel.app/api/og-image-png?id=${share}`
-    : `https://minnebo-ai.vercel.app/api/og-image-png`;
-  const imageSvg = share && uuidRegex.test(share)
-    ? `https://minnebo-ai.vercel.app/api/og-image?id=${share}`
-    : `https://minnebo-ai.vercel.app/api/og-image`;
+    : `https://minnebo.ai/og.jpg`;
   
   // Set security headers
   res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -90,36 +87,32 @@ export default async function handler(req, res) {
     <head>
       <meta charset="utf-8" />
       <meta name="viewport" content="width=device-width, initial-scale=1" />
-      <title>${escapeHtml(question ? `${question} - minnebo.ai` : 'MINNEBO')}</title>
+      <title>${escapeHtml(question ? `${question} · minnebo.ai` : 'minnebo.ai')}</title>
       <link rel="icon" type="image/svg+xml" href="https://minnebo.ai/favicon.svg" />
       
       <!-- Open Graph meta tags -->
-      <meta property="og:title" content="${escapeHtml(question ? `"${question}"` : 'MINNEBO - AI Wisdom & Ancient Insights')}" />
-      <meta property="og:description" content="${escapeHtml(answer ? 
-        `${answer.substring(0, 160)}${answer.length > 160 ? '...' : ''} | Discover profound wisdom through AI-powered ancient teachings.` : 
-        '🧙‍♂️ Transform your questions into profound wisdom. Experience AI-powered insights inspired by ancient sages, mystics, and philosophers. Ask anything and receive guidance that flows like water through the ages.')}" />
+      <meta property="og:title" content="${escapeHtml(question ? `"${question}"` : 'minnebo.ai')}" />
+      <meta property="og:description" content="${escapeHtml(answer ?
+        `${answer.substring(0, 160)}${answer.length > 160 ? '…' : ''}` :
+        'Cast your question into the flow. The oracle answers.')}" />
       <meta property="og:url" content="https://minnebo.ai${share && uuidRegex.test(share) ? `/?share=${escapeHtml(share)}` : ''}" />
       <meta property="og:type" content="article" />
-      <meta property="og:site_name" content="MINNEBO" />
+      <meta property="og:site_name" content="minnebo.ai" />
       <meta property="og:image" content="${escapeHtml(imagePng)}" />
-      <meta property="og:image:type" content="image/png" />
-      <meta property="og:image" content="${escapeHtml(imageSvg)}" />
-      <meta property="og:image:type" content="image/svg+xml" />
+      <meta property="og:image:secure_url" content="${escapeHtml(imagePng)}" />
+      <meta property="og:image:type" content="image/jpeg" />
       <meta property="og:image:width" content="1200" />
       <meta property="og:image:height" content="630" />
-      <meta property="og:image:alt" content="MINNEBO AI Wisdom - ${escapeHtml(question ? question.substring(0, 50) : 'Ancient wisdom meets modern AI')}" />
-      
+      <meta property="og:image:alt" content="${escapeHtml(question ? `minnebo.ai: ${question.substring(0, 80)}` : 'minnebo.ai: the M, alive, at the end of a box drawn into the sky')}" />
+
       <!-- Twitter Card meta tags -->
       <meta name="twitter:card" content="summary_large_image" />
-      <meta name="twitter:site" content="@minnebo_ai" />
-      <meta name="twitter:title" content="${escapeHtml(question ? `"${question}"` : 'MINNEBO - AI Wisdom & Ancient Insights')}" />
-      <meta name="twitter:description" content="${escapeHtml(answer ? 
-        `${answer.substring(0, 140)}${answer.length > 140 ? '...' : ''}` : 
-        '🧙‍♂️ Experience profound AI wisdom inspired by ancient teachings. Ask your deepest questions and receive guidance that transcends time.')}" />
+      <meta name="twitter:title" content="${escapeHtml(question ? `"${question}"` : 'minnebo.ai')}" />
+      <meta name="twitter:description" content="${escapeHtml(answer ?
+        `${answer.substring(0, 140)}${answer.length > 140 ? '…' : ''}` :
+        'Cast your question into the flow. The oracle answers.')}" />
       <meta name="twitter:image" content="${escapeHtml(imagePng)}" />
-      <meta name="twitter:image:type" content="image/png" />
-      <meta name="twitter:image:alt" content="MINNEBO AI Wisdom - ${escapeHtml(question ? question.substring(0, 50) : 'Ancient wisdom meets modern AI')}" />
-      
+
       <script>
         // Load the React app with the shared conversation
         window.addEventListener('DOMContentLoaded', function() {
@@ -143,11 +136,8 @@ export default async function handler(req, res) {
       </script>
     </head>
     <body>
-      <div style="display: flex; justify-content: center; align-items: center; height: 100vh; font-family: Arial, sans-serif; background: linear-gradient(135deg, #03BFF3 0%, #310080 100%); color: white;">
-        <div style="text-align: center;">
-          <h1>Loading wisdom...</h1>
-          <p>Redirecting to minnebo.ai</p>
-        </div>
+      <div style="display: grid; place-items: center; height: 100vh; margin: 0; background: #f3efe6; color: #1c1b1f;">
+        <a href="https://minnebo.ai/" style="color: inherit;">minnebo.ai</a>
       </div>
     </body>
     </html>
