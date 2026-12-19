@@ -15,6 +15,9 @@ import { MARK_COUNT } from '../lib/marks.ts';
  * It stands in the space each view leaves for it (.emblem-stage), always in the middle, and the trip opens out of
  * its rectangle (Trip.tsx reads .stamp). Until the visitor's first keystroke it holds still on the first M, the
  * studio's mark; the series starts with that key.
+ * The studio's mark has a living eye: the filmed eyeball (m/eye.mp4) lies behind its painted eye, its iris on the
+ * painted iris. It looks at the pointer, at the field while you type, glances about on its own, blinks with the
+ * painting's own lid, opens its pupil as you come near, and now and then rolls round and back.
  */
 
 const plate = (i: number, kind: '' | '-sdf') =>
@@ -40,6 +43,11 @@ uniform float uFlow;   // 1, or 0 for reduced motion
 uniform float uSeed;   // each morph its own front
 uniform float uTex;    // the plates' size in texels
 uniform float uBase;   // the plates' level for the size drawn: past 0 when the emblem is small
+uniform sampler2D uEye; // the eyeball, filmed: a frame of eye.mp4
+uniform float uEyeA, uEyeB; // 1 where A (or B) is the studio's mark, whose eye is alive
+uniform vec2 uGaze;    // where the eye looks, -1..1 each way
+uniform float uBlink;  // 0 open, 1 shut
+uniform float uDil;    // the pupil opening, 0 at rest
 
 float N(vec2 p) { return texture(uNoise, p).r; }
 float N2(vec2 p) { return texture(uNoise, p).g; }
@@ -63,6 +71,59 @@ float sdf(sampler2D s, vec2 uv, float lod) {
   return mix(near, coarse, smoothstep(0.15, 0.7, lod));
 }
 
+// The studio's mark's eye, in its picture's own space (the plate is 768 across): an almond between two corners, its
+// upper lid curving higher than its lower. The film's iris (radius 0.262 of the film, about its pupil FP) is laid on
+// the painted iris (EC, radius 36).
+const vec2 EL = vec2(277.0, 244.0) / 768.0;
+const vec2 ER = vec2(475.0, 241.0) / 768.0;
+const float ETOP = 36.0 / 768.0;
+const float EBOT = 30.0 / 768.0;
+const vec2 EC = vec2(378.0, 226.0) / 768.0;
+const float EK = (36.0 / 768.0) / 0.262;
+const vec2 FP = vec2(0.502, 0.482);
+
+// The eye over the picture at u: its colour, and how much of it covers. aa is a pixel in u, lod the film's level.
+vec4 eyeLayer(vec2 u, sampler2D plate, float b0, float aa, float lod) {
+  float s = (u.x - EL.x) / (ER.x - EL.x);
+  if (s <= 0.0 || s >= 1.0) return vec4(0.0);
+  float base = mix(EL.y, ER.y, s);
+  float bulge = pow(4.0 * s * (1.0 - s), 0.9);
+  float top = base - ETOP * bulge;
+  float bot = base + EBOT * bulge;
+  float inside = smoothstep(top - aa, top + aa, u.y) * (1.0 - smoothstep(bot - aa, bot + aa, u.y));
+  if (inside <= 0.0) return vec4(0.0);
+  // the lid, coming down to meet the lower one
+  float lidAt = mix(top, mix(top, bot, 0.96), uBlink);
+
+  // the eyeball: the film, looking where it looks; the white beyond the iris drawn in toward the ball's middle, so
+  // the almond's far corners still fall on the ball
+  vec2 d = (u - EC) / EK;
+  float ax = abs(d.x);
+  if (ax > 0.3) ax = 0.3 + (ax - 0.3) * 0.36;
+  d.x = sign(d.x) * ax;
+  vec2 v = FP + d - uGaze * vec2(0.1, 0.05);
+  // the pupil opens: the iris read nearer its middle
+  vec2 q = v - FP;
+  float r = length(q) / 0.262;
+  if (r < 1.0) v = FP + q * pow(max(r, 1e-4), uDil);
+  vec3 eye = textureLod(uEye, v, lod).rgb;
+  // in the lid's shadow at the top, and darker into the corners
+  float t = clamp((u.y - lidAt) / max(bot - lidAt, 1e-4), 0.0, 1.0);
+  eye *= mix(0.42, 1.0, smoothstep(0.0, 0.45, t)) * mix(0.68, 1.0, smoothstep(0.0, 0.24, min(s, 1.0 - s)));
+
+  // the lid is the painting's own skin, taken from just above the eye, darkening toward its edge
+  vec3 lid = textureLod(plate, vec2(u.x, top - 12.0 / 768.0), b0 + 2.0).rgb;
+  lid *= mix(1.0, 0.74, clamp((u.y - top) / max(lidAt - top, 1e-4), 0.0, 1.0));
+  vec3 c = mix(eye, lid, 1.0 - smoothstep(lidAt - aa, lidAt + aa, u.y));
+  // the lash line along the lid's edge, thick in the middle and fine at the corners; a fine warm line below
+  float w = (0.9 + 3.4 * pow(4.0 * s * (1.0 - s), 0.6)) / 768.0;
+  float lash = 1.0 - smoothstep(w * 0.5, w * 0.5 + aa, abs(u.y - lidAt - w * 0.3));
+  c = mix(c, vec3(0.09, 0.05, 0.04), lash);
+  float low = 1.0 - smoothstep(0.7 / 768.0, 0.7 / 768.0 + aa, abs(u.y - bot + 1.0 / 768.0));
+  c = mix(c, vec3(0.45, 0.24, 0.1), low * 0.6);
+  return vec4(c, inside);
+}
+
 void main() {
   float t = uT;
   float mid = sin(3.14159265 * t);                 // 0 at rest, 1 half way
@@ -77,6 +138,10 @@ void main() {
   float amp = 0.018 * mid * uFlow;
   vec2 uvA = uv + rest - current * amp * t;
   vec2 uvB = uv + rest + current * amp * (1.0 - t);
+
+  // for the eye: a pixel in picture space, and the film's level for the size it is drawn at
+  float eyeAa = fwidth(uv.y) * 1.2;
+  float eyeLod = log2(max(fwidth(uv.x) / EK * 320.0, 1.0));
 
   // the change moves through the letter as a soft tide: each point a little early or late, never all at once
   float ang = uSeed * 6.2831853;
@@ -105,6 +170,12 @@ void main() {
     + mix(a0 - a2, c0 - c2, kf) * (1.0 - 0.4 * mid * uFlow);
   col = clamp(col, 0.0, 1.0);
   if (uFlow < 0.5) col = mix(a0, c0, t);
+  // the studio's mark has a living eye; it melts away with the rest of its picture
+  float eyeW = uEyeA * (1.0 - km) + uEyeB * km;
+  if (eyeW > 0.001) {
+    vec4 e = uEyeA > 0.5 ? eyeLayer(uvA, uColA, b0, eyeAa, eyeLod) : eyeLayer(uvB, uColB, b0, eyeAa, eyeLod);
+    col = mix(col, e.rgb, e.a * eyeW);
+  }
   // a faint grain, fixed to the picture
   float g = fract(sin(dot(floor(uv * uTex * 1.5), vec2(12.9898, 78.233))) * 43758.5453);
   col *= 1.0 + (g - 0.5) * 0.03;
@@ -246,7 +317,9 @@ export function Stamp({ mode, turns, pulse, away, held = false }: StampProps) {
     const U = {
       colA: u('uColA'), sdfA: u('uSdfA'), colB: u('uColB'), sdfB: u('uSdfB'), noise: u('uNoise'),
       t: u('uT'), time: u('uTime'), flow: u('uFlow'), seed: u('uSeed'), tex: u('uTex'), base: u('uBase'),
+      eye: u('uEye'), eyeA: u('uEyeA'), eyeB: u('uEyeB'), gaze: u('uGaze'), blink: u('uBlink'), dil: u('uDil'),
     };
+    gl.uniform1i(U.eye, 6);
     gl.uniform1i(U.colA, 0);
     gl.uniform1i(U.sdfA, 1);
     gl.uniform1i(U.colB, 2);
@@ -293,6 +366,149 @@ export function Stamp({ mode, turns, pulse, away, held = false }: StampProps) {
       );
     };
     const ready = (k: number) => marks.has(mod(k, COUNT));
+
+    // ---- the living eye of the studio's mark: the filmed eyeball, a still until the film has loaded ----
+    const eyeTex = gl.createTexture()!;
+    let eyeOk = false;
+    const eyeUpload = (src: TexImageSource) => {
+      gl.activeTexture(gl.TEXTURE6);
+      gl.bindTexture(gl.TEXTURE_2D, eyeTex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);
+      if (!eyeOk) {
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      }
+      gl.generateMipmap(gl.TEXTURE_2D);
+      eyeOk = true;
+    };
+    let filmOk = false;
+    let filmDirty = false;
+    const poster = new Image();
+    poster.src = `${import.meta.env.BASE_URL}m/eye.webp`;
+    poster.decode().then(() => { if (alive && !filmOk) eyeUpload(poster); }, () => {});
+    const film = document.createElement('video');
+    film.muted = true;
+    film.playsInline = true;
+    film.preload = 'auto';
+    film.setAttribute('aria-hidden', 'true');
+    film.style.cssText = 'position:absolute;left:0;top:0;width:1px;height:1px;opacity:0;pointer-events:none';
+    wrap.current?.appendChild(film);
+    const onFilm = () => { filmOk = true; filmDirty = true; };
+    const onSeeked = () => { filmDirty = true; };
+    film.addEventListener('canplay', onFilm);
+    film.addEventListener('seeked', onSeeked);
+    const filmLater = reduced ? 0 : window.setTimeout(() => {
+      film.src = `${import.meta.env.BASE_URL}m/eye.mp4`;
+      film.load();
+    }, 2600);
+
+    // what it does: looks, glances, blinks, opens its pupil, and now and then rolls
+    const ROLL_FROM = 84 / 24;
+    let gx = 0, gy = 0, tx = 0, ty = 0;
+    let pointerAt = -1e9, typingAt = -1e9, near = 0, dil = 0;
+    let blinkAt = -1e9, blinkThen: (() => void) | null = null;
+    let nextBlink = performance.now() + 1800, nextGlance = 0, nextRoll = performance.now() + 14000;
+    let rolling = false;
+    let eyeX = 0, eyeY = 0;     // the eye on screen, kept by the frame
+    const blink = (then?: () => void) => {
+      const now = performance.now();
+      if (!then && now - blinkAt < 320) return;
+      blinkAt = now;
+      blinkThen = then ?? null;
+    };
+    const lookAt = (x: number, y: number) => {
+      let dx = (x - eyeX) / 480;
+      let dy = (y - eyeY) / 480;
+      const m = Math.hypot(dx, dy);
+      if (m > 1) { dx /= m; dy /= m; }
+      if (Math.hypot(dx - tx, dy - ty) > 0.9 && Math.random() < 0.4) blink();
+      tx = dx; ty = dy;
+      return m * 480;
+    };
+    const onPointer = (e: PointerEvent) => {
+      if (rolling) return;
+      pointerAt = performance.now();
+      near = Math.max(0, 1 - lookAt(e.clientX, e.clientY) / 360);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      const field = (e.target as HTMLElement | null)?.closest?.('.ask');
+      if (!field || rolling) return;
+      typingAt = performance.now();
+      const r = field.getBoundingClientRect();
+      lookAt(r.left + r.width / 2 + (Math.random() - 0.5) * r.width * 0.3, r.top + r.height / 2);
+    };
+    const onEnded = () => {
+      blink(() => {
+        film.pause();
+        film.currentTime = 0;
+        rolling = false;
+      });
+    };
+    if (!reduced) {
+      window.addEventListener('pointermove', onPointer, { passive: true });
+      window.addEventListener('pointerdown', onPointer, { passive: true });
+      window.addEventListener('keydown', onKey);
+      film.addEventListener('ended', onEnded);
+    }
+    // in development, a handle to hold the lid at a level and to start a roll
+    let heldLid = -1;
+    if (import.meta.env.DEV) {
+      (window as unknown as { __mEye: unknown }).__mEye = {
+        lid: (v: number) => { heldLid = v; },
+        roll: () => { nextRoll = 0; },
+      };
+    }
+    const blinkLevel = (now: number) => {
+      if (heldLid >= 0) return heldLid;
+      const e = now - blinkAt;
+      if (e < 0 || e > 290) {
+        if (blinkThen) { const f = blinkThen; blinkThen = null; f(); }
+        return 0;
+      }
+      if (e < 75) return (e / 75) ** 2;
+      if (e < 120) {
+        if (blinkThen) { const f = blinkThen; blinkThen = null; f(); }
+        return 1;
+      }
+      return 1 - (1 - (1 - (e - 120) / 170) ** 3);
+    };
+    const eyeLife = (now: number, showing: boolean) => {
+      if (reduced) return;
+      if (!rolling) {
+        if (now > nextBlink) {
+          blink();
+          if (Math.random() < 0.18) window.setTimeout(() => blink(), 330);
+          nextBlink = now + 2400 + Math.random() * 4600;
+        }
+        if (now > nextGlance) {
+          if (now - pointerAt > 3500 && now - typingAt > 2500) {
+            near *= 0.5;
+            if (Math.random() < 0.28) { tx = 0; ty = 0; }
+            else {
+              const a = Math.random() * Math.PI * 2, d = 0.25 + Math.random() * 0.65;
+              if (Math.random() < 0.3) blink();
+              tx = Math.cos(a) * d; ty = Math.sin(a) * d * 0.6;
+            }
+          }
+          nextGlance = now + 900 + Math.random() * 2600;
+        }
+        if (showing && filmOk && now > nextRoll && now - typingAt > 4000) {
+          rolling = true;
+          tx = 0; ty = 0;
+          film.currentTime = ROLL_FROM;
+          film.play().catch(() => { rolling = false; });
+          nextRoll = now + 20000 + Math.random() * 22000;
+        }
+      }
+      gx += (tx - gx) * 0.3;
+      gy += (ty - gy) * 0.3;
+      const typing = Math.max(0, 1 - (now - typingAt) / 2200);
+      const want = rolling ? 0 : 0.08 + 0.05 * Math.sin(now / 900) * Math.sin(now / 2300) + near * 0.4 +
+        typing * 0.4 + (modeRef.current === 'think' ? 0.45 : 0);
+      dil += (want - dil) * (rolling ? 0.5 : 0.06);
+    };
 
     // the squeeze of a keystroke: a spring across a random axis
     let sq = 0, sqV = 0, axis = 0;
@@ -410,6 +626,22 @@ export function Stamp({ mode, turns, pulse, away, held = false }: StampProps) {
       gl.uniform1f(U.seed, (Math.sin(ia * 12.9898) * 43758.5453) % 1);
       gl.uniform1f(U.tex, A.size);
       gl.uniform1f(U.base, Math.max(0, Math.log2(A.size / backing)));
+      // the eye: shown while the studio's mark is, its film's frame sent only when it has changed
+      const iA = mod(ia, COUNT), iB = mod(ia + 1, COUNT);
+      const eyeA = eyeOk && iA === 0 ? 1 : 0;
+      const eyeB = eyeOk && B !== A && iB === 0 ? 1 : 0;
+      eyeX = px + ps * 0.492;
+      eyeY = py + ps * 0.315;
+      eyeLife(now, eyeA + eyeB > 0);
+      if (eyeA + eyeB > 0 && filmOk && (!film.paused || filmDirty) && film.readyState >= 2) {
+        eyeUpload(film);
+        filmDirty = false;
+      }
+      gl.uniform1f(U.eyeA, eyeA);
+      gl.uniform1f(U.eyeB, eyeB);
+      gl.uniform2f(U.gaze, gx, gy);
+      gl.uniform1f(U.blink, reduced ? 0 : blinkLevel(now));
+      gl.uniform1f(U.dil, dil);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     };
     raf = requestAnimationFrame(frame);
@@ -417,6 +649,14 @@ export function Stamp({ mode, turns, pulse, away, held = false }: StampProps) {
       alive = false;
       cancelAnimationFrame(raf);
       window.clearTimeout(later);
+      window.clearTimeout(filmLater);
+      window.removeEventListener('pointermove', onPointer);
+      window.removeEventListener('pointerdown', onPointer);
+      window.removeEventListener('keydown', onKey);
+      film.removeEventListener('canplay', onFilm);
+      film.removeEventListener('seeked', onSeeked);
+      film.removeEventListener('ended', onEnded);
+      film.remove();
     };
   }, []);
 
