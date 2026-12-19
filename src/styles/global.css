@@ -177,16 +177,26 @@ button {
   position: absolute;
   inset: 0;
   z-index: 2;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: 50% 58%;
   pointer-events: none;
   transition: opacity 0.8s var(--ease), filter 0.8s var(--ease);
 }
-@media (orientation: portrait) {
-  .landing-picture { object-position: 25% 58%; }
+.landing-picture img,
+.landing-confetti {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
 }
+.landing-picture img {
+  object-fit: cover;
+  object-position: 50% 58%;
+}
+@media (orientation: portrait) {
+  .landing-picture img { object-position: 25% 58%; }
+}
+/* the confetti set free (Confetti.tsx): it shows from its first frame, which is the painting exactly */
+.landing-confetti { opacity: 0; }
+.landing-confetti.is-on { opacity: 1; }
 .landing-picture.is-gone {
   opacity: 0;
   filter: brightness(1.25) saturate(0.5);

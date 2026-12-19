@@ -2,7 +2,7 @@
 // the pink M on the palm boulevard, with its writing taken out. The street sign's letters are painted over in the
 // plate's own blue and MINNEBO is painted on it instead, in white, a little uneven, like the rest of the picture;
 // the signature in the bottom right corner is covered with a patch of the asphalt beside it, feathered in.
-//   node scripts/build-landing.mjs
+//   node scripts/build-landing.mjs && node scripts/build-confetti.mjs   (the second lifts the confetti so it can move)
 import sharp from 'sharp';
 import os from 'node:os';
 import path from 'node:path';

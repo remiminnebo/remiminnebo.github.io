@@ -19,6 +19,7 @@ import { ChallengeCard } from './components/ChallengeCard.tsx';
 import { SnakeGame } from './components/SnakeGame.tsx';
 import { Stamp } from './components/Stamp.tsx';
 import { Eye } from './components/Eye.tsx';
+import { Confetti } from './components/Confetti.tsx';
 import { Trip } from './components/Trip.tsx';
 import { moodOf } from './lib/mood.ts';
 
@@ -271,13 +272,13 @@ function App() {
         {/* The first screen: the sheet filled with the boulevard and its pink M. The first key or tap dissolves it
             into the paper, and the chat is underneath. A shared link arrives awake and never sees it. */}
         {picture && (
-          <img
+          <div
             className={`landing-picture ${awake ? 'is-gone' : ''}`}
-            src={`${import.meta.env.BASE_URL}m/landing.webp`}
-            alt=""
-            decoding="async"
-            onTransitionEnd={() => awake && setPicture(false)}
-          />
+            onTransitionEnd={(e) => e.target === e.currentTarget && awake && setPicture(false)}
+          >
+            <img src={`${import.meta.env.BASE_URL}m/landing.webp`} alt="" decoding="async" />
+            <Confetti />
+          </div>
         )}
         {!awake && (
           <div className="landing">
