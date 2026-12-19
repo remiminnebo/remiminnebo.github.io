@@ -5,7 +5,8 @@ import type { Mood } from '../lib/mood.ts';
 /**
  * The printed world: one full-window shader.
  *
- * A sky of clouds printed in one riso ink through a halftone screen, on cream stock. Over it, drawn in black ink:
+ * A sky of clouds printed as a two-colour riso on cream stock: a pale blue laid flat, a deeper blue through a fine
+ * 45-degree screen that ribs like denim. Over it, drawn with a pen in blue-black ink:
  * a flat facade of square cells round the window's edge, and inside it a box one level deep whose far end is the
  * oracle's panel (the element marked `.window`; the box re-fits to it every frame, so when the panel grows the
  * walls follow). The drawing holds still. Behind it the printed sky, clouds and dots together, slides past like a
@@ -115,23 +116,23 @@ vec3 skyPhoto(vec2 p, vec2 cover, float pan) {
   vec3 b = texture(uSkyTex, uv + s * (p1 - 0.5)).rgb;
   return mix(a, b, abs(1.0 - 2.0 * p0));
 }
-// The one filter on it: its blues drawn toward the house's royal blue, its whites a little toward a warm white.
-vec3 gradeSky(vec3 c, float y) {
-  float l = dot(c, vec3(0.299, 0.587, 0.114));
-  vec3 duo = mix(uInk * 0.85, vec3(1.0, 0.975, 0.962), smoothstep(0.3, 0.98, l));
-  return mix(c, duo, mix(0.5, 0.16, smoothstep(0.55, 0.92, l)));   // the blue taken further than the white
+// The blue plate's screen: fine dots at 45 degrees, a little long along one diagonal: beads in the mid tones, and
+// where the tone deepens they meet into diagonal ribs, the twill of denim. k = ink coverage 0..1.
+float twillDot(vec2 dev, float k, float scale) {
+  float pitch = max(2.3 * uDpr, 3.2) * scale;
+  const float c = 0.70710678;
+  vec2 r = mat2(c, -c, c, c) * dev / pitch;
+  vec2 cell = fract(r) - 0.5;
+  float d = length(cell * vec2(0.86, 1.12));
+  float rad = mix(sqrt(k * 0.963 / 3.14159), 0.85, smoothstep(0.78, 1.0, k));
+  float aa = 0.8 / pitch;
+  return 1.0 - smoothstep(rad - aa, rad + aa, d);
 }
 
-// One halftone dot screen, rotated like a riso blue plate. k = ink coverage 0..1.
-float screenDot(vec2 dev, float k, float scale) {
-  float pitch = 4.8 * uDpr * scale;
-  float a = radians(15.0);
-  vec2 r = mat2(cos(a), -sin(a), sin(a), cos(a)) * dev / pitch;
-  vec2 cell = fract(r) - 0.5;
-  float d = length(cell);
-  float rad = mix(sqrt(k / 3.14159), 0.72, smoothstep(0.62, 1.0, k));
-  float aa = 0.75 / pitch;
-  return 1.0 - smoothstep(rad - aa, rad + aa, d);
+// A pen's line, not a plotter's: its edge breathes along the stroke the way ink takes to paper, a slow swell and a
+// fine grit. Laid in the drawing's own frame, so a line that holds still keeps the same edge from frame to frame.
+float penEdge(vec2 p) {
+  return (noise(p * 0.07) - 0.5) * 0.8 + (noise(p * 0.6 + 4.1) - 0.5) * 0.5;
 }
 
 // Ink coverage at a distance (CSS px) from a line's centre: an even width, feathered over one device pixel.
@@ -204,7 +205,6 @@ void main() {
   // pixels, so no edge can jitter or crawl.
   const float W = 3.0;     // the pen: every bar the same weight, the dividers, the mouth and the print's edge alike
   const float WM = W;      // the mouth's rule and the print's edge
-  const float CLEAR = 2.5; // bare paper kept either side of every line, so it never drowns in the dots
 
   // Rects: the mouth (M) and the panel at the far end (R), the same shape about the same centre (stage.ts).
   vec2 m0 = uMouthR.xy, m1 = uMouthR.xy + uMouthR.zw;
@@ -212,7 +212,6 @@ void main() {
   vec2 cellSize = (m1 - m0) / uCells;   // near-square cells: the facade's grid runs on into the box, one to one
 
   float line = 0.0;
-  float dl = 1e9;        // distance to the nearest line's edge, CSS px
   bool inFacade = pDraw.x < m0.x || pDraw.y < m0.y || pDraw.x > m1.x || pDraw.y > m1.y;
   // which strip of the facade this is, and which way its blocks travel round the ring (none in the corners)
   bool across = pDraw.x >= m0.x && pDraw.x <= m1.x, down = pDraw.y >= m0.y && pDraw.y <= m1.y;
@@ -231,7 +230,7 @@ void main() {
     vec2 d = abs(fract(g + 0.5) - 0.5) * cellSize;
     // Each strip ends at its corner block's fixed edge. A block's line sliding up to that edge (or away from it) is
     // drawn as the edge itself until the two are a full lane apart: one line, never two side by side.
-    float merge = W + 2.0 * CLEAR + 3.0;
+    float merge = W + 8.0;
     if (chainSide.x != 0.0) {
       float de = min(abs(pDraw.x - m0.x), abs(pDraw.x - m1.x));
       // how far the nearest sliding line is from each end's fixed edge
@@ -250,35 +249,36 @@ void main() {
       d.y = min(d.y, de);
     }
     float dg = min(d.x, d.y);
-    line = ink(dg, W);
-    dl = dg - W * 0.5;
+    line = ink(dg + penEdge(pDraw), W);
   } else {
     float dmin = boxDist(pDraw, m0, m1, r0, r1, uCells, uWarpA, uWarpB);
-    line = ink(dmin, W);
-    dl = dmin - W * 0.5;
+    line = ink(dmin + penEdge(pDraw), W);
   }
 
   // The mouth: the rule where the facade turns into the box, the same weight as every divider.
   float dmo = rectEdge(pDraw, m0, m1);
-  line = max(line, ink(dmo, WM));
-  dl = min(dl, dmo - WM * 0.5);
+  line = max(line, ink(dmo + penEdge(pDraw), WM));
+  // The panel's own edge, the same pen again. It sits just outside the paper, tucked a little under it, so the
+  // whole weight shows and no sky slips between line and sheet; it is fixed to the panel, not the wave, so it hugs
+  // the paper as the panel moves.
+  float dpw = rectEdge(p, r0 - (W * 0.5 - 0.8), r1 + (W * 0.5 - 0.8));
+  line = max(line, ink(dpw + penEdge(p), W + 1.6));
   // The print's own edge: the same rule again, fixed to the sheet, closing the frame inside its paper border.
   vec2 e0 = uPrint.xy, e1 = uPrint.xy + uPrint.zw;
   float dpe = rectEdge(p, e0, e1);
   bool outside = p.x < e0.x || p.y < e0.y || p.x > e1.x || p.y > e1.y;
-  dl = min(dl, dpe - WM * 0.5);
-  // the knockout: a lane of clean paper along each line, as a printer traps a black plate over a colour
-  float clear = smoothstep(CLEAR * 0.55, CLEAR + 0.5 / uDpr, dl);
-
-  // The sky, as it is, then printed on newsprint: the halftone is only a faint texture in the tone, the way a
-  // photograph in a newspaper keeps its dots when you look close. A hair out of register against the black plate.
+  // The sky, printed as a two-colour riso on cream stock. The photograph only says where the sky is blue and where
+  // the clouds are; the print does the rest. A pale blue is laid flat wherever there is sky, its edge breaking into
+  // grit where it thins into cloud; over it a deeper blue runs through a fine 45-degree screen whose dots meet into
+  // diagonal ribs at full tone, the twill of denim, a hair out of register. The clouds are the bare stock, touched by
+  // the screen's last small dots. Everything is laid in the sheet's own frame, so it all travels with the sky.
   bool photo = uSkyTexSize.x > 0.0;
   vec2 cover = photoCover();
   float pan = photo ? photoPan(cover) : 0.0;
-  vec2 q = (photo ? p + vec2(pan, 0.0) : p + uSky) + vec2(1.0, -0.5) - bend;
-  vec3 col = photo ? gradeSky(skyPhoto(p - bend - chainStep, cover, pan), p.y / uView.y) : skyColor(q - chainStep, p.y / uView.y);
+  vec2 q = (photo ? p + vec2(pan, 0.0) : p + uSky) - bend - chainStep;
+  vec3 raw = photo ? skyPhoto(p - bend - chainStep, cover, pan) : skyColor(q, p.y / uView.y);
   float pitchScale = 1.0;
-  float screen = 0.07;
+  float dusk = 0.0;
   // A strong answer folds the sky into a kaleidoscope about the panel: the same sheet, mirrored round and round.
   if (uKal > 0.001) {
     vec2 c = uWin.xy + uWin.zw * 0.5;
@@ -291,36 +291,40 @@ void main() {
     a = abs(mod(a, seg) - seg * 0.5);
     vec2 f = vec2(cos(a), sin(a)) * r;
     // sampled finer than the open sky, so every wedge holds whole clouds and the mirrors have something to meet
-    vec3 kc = photo ? gradeSky(skyPhoto(c + f * 1.3, cover, pan), 0.35) : skyColor(f * 2.4 + uSky * 0.7, 0.35);
-    if (uKalMode > 0.5 && uKalMode < 1.5) kc *= vec3(0.62, 0.66, 0.8);   // deep: the same sky at dusk
-    col = mix(col, kc, uKal);
+    vec3 kc = photo ? skyPhoto(c + f * 1.3, cover, pan) : skyColor(f * 2.4 + uSky * 0.7, 0.35);
+    raw = mix(raw, kc, uKal);
+    if (uKalMode > 0.5 && uKalMode < 1.5) dusk = uKal;            // deep: the same sky, inked heavier
     if (uKalMode < 0.5) pitchScale = 1.0 + 1.3 * uKal;          // bloom: the screen opens into big soft dots
-    screen = mix(screen, 0.3, uKal);
   }
-  // a keystroke's ring floods the sheet with ink as it passes, or for a deletion wipes it to bare paper
-  col = flood > 0.0
-    ? mix(col, uInk * 0.62, clamp(flood * 0.9, 0.0, 0.85))
-    : mix(col, uPaper, clamp(-flood * 0.9, 0.0, 0.85));
+  // how much open sky is here, 0 (cloud) to 1 (clear blue): a clear sky is blue, a cloud is not
+  float sk = smoothstep(0.10, 0.42, raw.b - raw.r);
+  // a keystroke's ring floods the sheet with ink as it passes, or for a deletion wipes it back to bare stock
+  sk = flood > 0.0 ? mix(sk, 1.0, clamp(flood * 0.9, 0.0, 0.9)) : sk * (1.0 - clamp(-flood * 0.9, 0.0, 0.9));
 
-  // the newsprint screen: dots that keep the tone on average, only shading it a little darker and lighter
-  float lum = dot(col, vec3(0.299, 0.587, 0.114));
-  float k = clamp(1.0 - lum, 0.0, 1.0);
-  float dot = screenDot(q * uDpr, k, pitchScale);
-  col *= 1.0 - screen * (dot - k);
-  // newsprint stock: the colour a touch flat and warm; and an old sheet's broad, uneven fading
-  col = mix(col, vec3(lum) * vec3(1.03, 1.0, 0.93), 0.05);
-  float aged = smoothstep(0.45, 0.9, noise(q * 0.0022 + 7.0));
-  col = mix(col, mix(col, uPaper, 0.12) * vec3(0.98, 1.01, 0.99), aged * 0.35);
-  // the knockout: a lane of clean paper along each line
-  col = mix(uPaper, col, clear);
+  const vec3 STOCK = vec3(0.913, 0.886, 0.835);   // the clouds: bare cream stock
+  const vec3 PALE = vec3(0.655, 0.820, 0.910);    // the pale blue plate, laid flat
+  const vec3 DEEP = vec3(0.400, 0.600, 0.720);    // the screened blue, overprinted (multiplied) like riso ink
+  // the pale plate: solid in the open sky, breaking into grit where it thins
+  float grit = hash(floor(q / 1.2));
+  float pale = smoothstep(grit - 0.12, grit + 0.12, sk * 1.25 - 0.08);
+  // the screened plate: heavier and lighter in broad patches as a hand-inked drum prints, and streaked along the
+  // ribs with slubs, the way denim's yarn is never quite even
+  float mott = 0.65 * noise(q * 0.004 + 3.0) + 0.35 * noise(q * 0.028 + 7.0);
+  float slub = noise(vec2(dot(q, vec2(0.7071, 0.7071)) * 0.6, dot(q, vec2(-0.7071, 0.7071)) * 0.025) + 9.0);
+  float k = smoothstep(0.04, 1.0, sk) * mix(0.30, 0.74, mott) * (0.88 + 0.24 * slub);
+  k = min(1.0, k + 0.3 * dusk * sk);
+  float dotv = twillDot((q + vec2(0.6, -0.4)) * uDpr, k, pitchScale);
+  vec3 col = mix(STOCK, PALE, pale);
+  col *= mix(vec3(1.0), DEEP, dotv);
+  if (dusk > 0.0) col *= mix(vec3(1.0), vec3(0.62, 0.66, 0.8), dusk * 0.7);
+
+  // Patina, fixed to the sheet: a quiet grain, and the faintest broad fading of an old print.
+  col *= 1.0 + (hash(floor(p)) - 0.5) * 0.04;
+  col *= 0.985 + 0.025 * noise(p * 0.004 + 2.0);
   col = mix(col, uLine, line);
   // the border: bare sheet, nothing printed on it but the rule along the print's edge
   if (outside) col = uPaper;
-  col = mix(col, uLine, ink(dpe, WM));
-
-  // Patina, fixed to the sheet: one coarse, quiet grain, and the faintest broad unevenness of an old sheet.
-  col *= 1.0 + (hash(floor(p)) - 0.5) * 0.035;
-  col *= 0.985 + 0.025 * noise(p * 0.004 + 2.0);
+  col = mix(col, uLine, ink(dpe + penEdge(p), WM));
 
   outColor = vec4(col, 1.0);
 }
@@ -448,7 +452,7 @@ export function Tunnel({ ink, pulse, asked, travelling, wild, cut, mood }: Tunne
       gl.activeTexture(gl.TEXTURE0);
       gl.uniform2f(U.skyTexSize, skyIm.naturalWidth, skyIm.naturalHeight);
     }, () => {});
-    gl.uniform3f(U.line, 0.07, 0.066, 0.08);
+    gl.uniform3f(U.line, 0.035, 0.075, 0.11);   // a blue-black ink, not a flat black
 
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     gl.uniform1f(U.flowOn, reduced ? 0 : 1);

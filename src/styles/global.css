@@ -101,7 +101,7 @@ button {
   display: flex;
   flex-direction: column;
   background: var(--paper);
-  border: var(--rule) solid var(--line);
+  /* no border of its own: the print draws its edge, in the same pen as every other line (Tunnel.tsx) */
   transition: width 0.9s var(--ease), height 0.9s var(--ease);
 }
 
