@@ -258,7 +258,8 @@ button {
 /* The studio's mark, set in the middle of the sheet like a printmaker's seal: an M from the series, cut out with
    a lane of bare paper round it as every line has, dissolving into the next M in halftone dots as the page lives. */
 /* placed by Stamp.tsx in the middle of whichever view is up, in the space marked .emblem-stage */
-.stamp {
+.stamp,
+.stamp-badge {
   position: fixed;
   left: 0;
   top: 0;
@@ -272,7 +273,10 @@ button {
 }
 
 
-.stamp canvas {
+.stamp-badge { z-index: 4; }
+
+.stamp canvas,
+.stamp-badge canvas {
   display: block;
   width: 100%;
   height: 100%;

@@ -1,5 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { MARK_COUNT } from '../lib/marks.ts';
+import { BADGE_COUNT } from '../lib/badge.ts';
+import { computeStage, stageView } from '../lib/stage.ts';
 
 /**
  * The emblem: the studio's mark, an M, set in the middle of the sheet. It is alive. It never cuts from one M to
@@ -13,11 +15,15 @@ import { MARK_COUNT } from '../lib/marks.ts';
  * It flows on by itself now and then, steadily while the oracle thinks, by one M for every piece of the story, and
  * a little with every keystroke (a pause lets that half-made M finish). A keystroke also squeezes it, once.
  * It stands in the space each view leaves for it (.emblem-stage), always in the middle, and the trip opens out of
- * its rectangle (Trip.tsx reads .stamp).
+ * its rectangle (Trip.tsx reads .stamp). Until the visitor's first keystroke it holds still on the first M, the
+ * studio's mark; the series starts with that key.
+ *
+ * The same engine, with its own deck, is the badge in the corner (deck="badge"): the jelly pieces, the sun, the
+ * keyhole and the pool, one flowing into the next all the time, a die-cut sticker on the print's corner square.
  */
 
-const plate = (i: number, kind: '' | '-sdf') =>
-  `${import.meta.env.BASE_URL}m/mark/${String(i + 1).padStart(2, '0')}${kind}.webp`;
+const plate = (deck: string, i: number, kind: '' | '-sdf') =>
+  `${import.meta.env.BASE_URL}m/${deck}/${String(i + 1).padStart(2, '0')}${kind}.webp`;
 const mod = (i: number, n: number) => ((i % n) + n) % n;
 
 const VERT = `#version 300 es
@@ -39,6 +45,8 @@ uniform float uFlow;   // 1, or 0 for reduced motion
 uniform float uSeed;   // each morph its own front
 uniform float uTex;    // the plates' size in texels
 uniform float uBase;   // the plates' level for the size drawn: past 0 when the emblem is small
+uniform float uRim;    // a die-cut edge of paper round the shape, in texels (the badge); 0 for none
+uniform vec3 uRimCol;
 
 float N(vec2 p) { return texture(uNoise, p).r; }
 float N2(vec2 p) { return texture(uNoise, p).g; }
@@ -88,8 +96,10 @@ void main() {
   // the shape: one silhouette flows into the other, its corners rounding a touch half way and setting again
   float soft = uBase + 1.0 * mid * uFlow;
   float sd = mix(sdf(uSdfA, uvA, soft), sdf(uSdfB, uvB, soft), lt);
-  float alpha = clamp(sd / max(fwidth(sd), 1e-4) + 0.5, 0.0, 1.0);
+  float fw = max(fwidth(sd), 1e-4);
+  float alpha = clamp((sd + uRim) / fw + 0.5, 0.0, 1.0);
   if (alpha <= 0.0) { o = vec4(0.0); return; }
+  float inner = uRim > 0.0 ? clamp(sd / fw + 0.5, 0.0, 1.0) : 1.0;
 
   // the picture re-forms, band by band: the broad colour of the next M arrives first, under the old one's detail;
   // then the old detail lets go and the new one sharpens in. Nothing is wiped or cut.
@@ -107,6 +117,7 @@ void main() {
   // a faint grain, fixed to the picture
   float g = fract(sin(dot(floor(uv * uTex * 1.5), vec2(12.9898, 78.233))) * 43758.5453);
   col *= 1.0 + (g - 0.5) * 0.03;
+  col = mix(uRimCol, col, inner);
   o = vec4(col * alpha, alpha);
 }`;
 
@@ -180,9 +191,28 @@ interface StampProps {
   pulse: number;
   /** Gone while the trip has the screen: the trip is the emblem, opened up. */
   away: boolean;
+  /** Which pictures: the M's in the middle, or the badge in the corner. */
+  deck?: 'mark' | 'badge';
+  /** Holds still on the first M, the studio's mark, until it is let go (the first keystroke). */
+  held?: boolean;
 }
 
-export function Stamp({ mode, turns, pulse, away }: StampProps) {
+/** The badge's place: the print's bottom right corner square, a little larger than it on a phone. */
+function corner() {
+  const v = stageView();
+  const st = computeStage(v.w, v.h);
+  const [cx, cy] = st.cell;
+  const s = Math.max(64, Math.min(132, Math.min(cx, cy) * 1.04));
+  const x = Math.min(v.w - 6 - s, v.w - cx / 2 - s / 2);
+  const y = Math.min(v.h - 6 - s, v.h - cy / 2 - s / 2);
+  return { x, y, s, seen: 1, body: undefined };
+}
+
+export function Stamp({ mode, turns, pulse, away, deck = 'mark', held = false }: StampProps) {
+  const COUNT = deck === 'badge' ? BADGE_COUNT : MARK_COUNT;
+  const badge = deck === 'badge';
+  const heldRef = useRef(held);
+  heldRef.current = held;
   const wrap = useRef<HTMLDivElement>(null);
   const view = useRef<HTMLCanvasElement>(null);
   const modeRef = useRef(mode);
@@ -202,13 +232,13 @@ export function Stamp({ mode, turns, pulse, away }: StampProps) {
   }, [mode]);
 
   useEffect(() => {
-    if (turns <= 0) return;
+    if (turns <= 0 || heldRef.current) return;
     target.current = Math.floor(target.current + 1e-6) + 1;
     lastMove.current = performance.now();
   }, [turns]);
 
   useEffect(() => {
-    if (pulse <= 0) return;
+    if (pulse <= 0 || heldRef.current) return;
     kick.current();
     target.current += 0.12;
     lastKey.current = lastMove.current = performance.now();
@@ -240,7 +270,9 @@ export function Stamp({ mode, turns, pulse, away }: StampProps) {
     const U = {
       colA: u('uColA'), sdfA: u('uSdfA'), colB: u('uColB'), sdfB: u('uSdfB'), noise: u('uNoise'),
       t: u('uT'), time: u('uTime'), flow: u('uFlow'), seed: u('uSeed'), tex: u('uTex'), base: u('uBase'),
+      rim: u('uRim'), rimCol: u('uRimCol'),
     };
+    gl.uniform3f(U.rimCol, 0.953, 0.937, 0.902);
     gl.uniform1i(U.colA, 0);
     gl.uniform1i(U.sdfA, 1);
     gl.uniform1i(U.colB, 2);
@@ -270,13 +302,13 @@ export function Stamp({ mode, turns, pulse, away }: StampProps) {
       return tex;
     };
     const ensure = (k: number) => {
-      const i = mod(k, MARK_COUNT);
+      const i = mod(k, COUNT);
       if (marks.has(i) || loading.has(i)) return;
       loading.add(i);
       const col = new Image();
       const sdf = new Image();
-      col.src = plate(i, '');
-      sdf.src = plate(i, '-sdf');
+      col.src = plate(deck, i, '');
+      sdf.src = plate(deck, i, '-sdf');
       Promise.all([col.decode(), sdf.decode()]).then(
         () => {
           loading.delete(i);
@@ -286,7 +318,7 @@ export function Stamp({ mode, turns, pulse, away }: StampProps) {
         () => loading.delete(i),
       );
     };
-    const ready = (k: number) => marks.has(mod(k, MARK_COUNT));
+    const ready = (k: number) => marks.has(mod(k, COUNT));
 
     // the squeeze of a keystroke: a spring across a random axis
     let sq = 0, sqV = 0, axis = 0;
@@ -296,7 +328,8 @@ export function Stamp({ mode, turns, pulse, away }: StampProps) {
       sqV += 2.4;
     };
 
-    const start = stage() ?? { x: window.innerWidth / 2 - 60, y: window.innerHeight / 2 - 60, s: 120, seen: 0 };
+    const place = badge ? corner : stage;
+    const start = place() ?? { x: window.innerWidth / 2 - 60, y: window.innerHeight / 2 - 60, s: 120, seen: 0 };
     let px = start.x, py = start.y, ps = start.s;
     let shown = start.seen;
     let vx = 0, vy = 0, vs = 0;
@@ -306,7 +339,9 @@ export function Stamp({ mode, turns, pulse, away }: StampProps) {
     const t0 = performance.now();
     let last = t0;
     let raf = 0;
-    lastMove.current = performance.now() - 3600;   // the first change comes almost at once
+    // the badge's first change comes almost at once; the M holds until it is let go
+    lastMove.current = performance.now() - (badge ? 1800 : 3600);
+    const every = badge ? 3200 : 5200;   // how long each picture stays at rest before the next one flows in
     ensure(0);
     const later = window.setTimeout(() => { ensure(1); ensure(2); }, 700);
 
@@ -320,7 +355,8 @@ export function Stamp({ mode, turns, pulse, away }: StampProps) {
       const base = Math.floor(p + 1e-6);
       if (mode === 'think') target.current += dt * (reduced ? 0.3 : 1.05);
       else if (now - lastKey.current > 1200 && target.current % 1 > 1e-3) target.current = Math.ceil(target.current);
-      if (mode === 'home' && now - lastMove.current > 5200 && Math.abs(target.current - p) < 0.02) {
+      if (heldRef.current) target.current = Math.floor(p + 1e-6);
+      else if ((mode === 'home' || badge) && mode !== 'think' && now - lastMove.current > every && Math.abs(target.current - p) < 0.02) {
         target.current = Math.floor(target.current + 1e-6) + 1;
         lastMove.current = now;
       }
@@ -336,8 +372,8 @@ export function Stamp({ mode, turns, pulse, away }: StampProps) {
       if (p < base) { p = base; pv = Math.max(0, pv); }
       // the M's behind it are let go
       for (const i of [...marks.keys()]) {
-        const ahead = mod(i - Math.floor(p), MARK_COUNT);
-        if (ahead > 4 && ahead < MARK_COUNT - 1) {
+        const ahead = mod(i - Math.floor(p), COUNT);
+        if (ahead > 4 && ahead < COUNT - 1) {
           const m = marks.get(i)!;
           gl.deleteTexture(m.col);
           gl.deleteTexture(m.sdf);
@@ -346,7 +382,7 @@ export function Stamp({ mode, turns, pulse, away }: StampProps) {
       }
 
       // where it stands, and how much of it shows
-      const st = stage();
+      const st = place();
       const at = st ?? { x: px, y: py, s: ps, seen: 0 };
       const want = awayRef.current ? 0 : at.seen;
       shown += (want - shown) * (reduced ? 1 : 1 - Math.exp(-dt / 0.12));
@@ -387,9 +423,9 @@ export function Stamp({ mode, turns, pulse, away }: StampProps) {
         canvas.width = canvas.height = backing;
       }
       const ia = Math.floor(p + 1e-6);
-      const A = marks.get(mod(ia, MARK_COUNT));
+      const A = marks.get(mod(ia, COUNT));
       if (!A) return;
-      const B = marks.get(mod(ia + 1, MARK_COUNT)) ?? A;
+      const B = marks.get(mod(ia + 1, COUNT)) ?? A;
       gl.viewport(0, 0, backing, backing);
       gl.clearColor(0, 0, 0, 0);
       gl.clear(gl.COLOR_BUFFER_BIT);
@@ -402,6 +438,8 @@ export function Stamp({ mode, turns, pulse, away }: StampProps) {
       gl.uniform1f(U.seed, (Math.sin(ia * 12.9898) * 43758.5453) % 1);
       gl.uniform1f(U.tex, A.size);
       gl.uniform1f(U.base, Math.max(0, Math.log2(A.size / backing)));
+      // the badge's die-cut edge: about 3 px of paper on screen, whatever its size
+      gl.uniform1f(U.rim, badge ? (3 * A.size) / Math.max(ps, 1) : 0);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     };
     raf = requestAnimationFrame(frame);
@@ -413,7 +451,7 @@ export function Stamp({ mode, turns, pulse, away }: StampProps) {
   }, []);
 
   return (
-    <div ref={wrap} className={`stamp is-${mode}`} aria-hidden="true">
+    <div ref={wrap} className={`${badge ? 'stamp-badge' : 'stamp'} is-${mode}`} aria-hidden="true">
       <canvas ref={view} width={8} height={8} />
     </div>
   );

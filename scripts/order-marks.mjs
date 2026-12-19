@@ -1,16 +1,19 @@
-// Orders the M's so each morphs into the one most like it: the first two stay where they are (the series opens on
+// Orders the M's so each morphs into the one most like it: the first three stay where they are (the series opens on
 // them), the rest follow as one loop whose every step is as short as it can be made. Likeness is the shape (how much
 // two silhouettes overlap) and the colour (what the inside of each is made of). Reads the plates built by
 // scripts/build-marks.mjs, rewrites scripts/marks.json; build the marks again after it.
 //   node scripts/build-marks.mjs && node scripts/order-marks.mjs && node scripts/build-marks.mjs
+//   DECK=badge … the same for the corner badge (scripts/badge.json; only its first stays where it is)
 import sharp from 'sharp';
 import fs from 'node:fs';
 
-const DIR = new URL('../public/m/mark/', import.meta.url).pathname;
-const LIST = new URL('./marks.json', import.meta.url);
+const BADGE = process.env.DECK === 'badge';
+const DIR = new URL(BADGE ? '../public/m/badge/' : '../public/m/mark/', import.meta.url).pathname;
+const LIST = new URL(BADGE ? './badge.json' : './marks.json', import.meta.url);
 const names = JSON.parse(fs.readFileSync(LIST));
 const G = 48;
-const FIXED = 2;
+// the series opens on the main M (held until the first key), then the two the series was asked to start with
+const FIXED = BADGE ? 1 : 3;
 
 const feats = [];
 for (let i = 0; i < names.length; i++) {
