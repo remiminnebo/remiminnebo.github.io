@@ -62,7 +62,6 @@ function App() {
   // a new story starts each time an answer is asked for, opened from history or arrives by a shared link
   const [story, setStory] = useState(0);
   // each piece of the story, and each click on the sheet, cuts the box into a new shape
-  const [cut, setCut] = useState(0);
   // how many pieces of the current story have been told
   const [told, setTold] = useState(0);
   // the trip: bumped to play it; while it plays the story waits
@@ -238,8 +237,6 @@ function App() {
         pulse={pulse}
         asked={asked}
         travelling={phase === 'thinking' || phase === 'streaming'}
-        wild={phase !== 'idle' && !historyOpen}
-        cut={cut}
         mood={mood}
       />
 
@@ -334,10 +331,7 @@ function App() {
               paused={tripping}
               onEcho={(tone) => handleSend(question, { tone })}
               onCopied={flash}
-              onPiece={() => {
-                setCut((n) => n + 1);
-                setTold((n) => n + 1);
-              }}
+              onPiece={() => setTold((n) => n + 1)}
             />
           )}
         </div>
