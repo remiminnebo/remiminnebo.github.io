@@ -202,8 +202,8 @@ void main() {
 
   // Every line is exact geometry, measured in CSS px: one even weight, nothing estimated from neighbouring
   // pixels, so no edge can jitter or crawl.
-  const float W = 3.0;     // the pen
-  const float WM = 4.0;    // the mouth's rule
+  const float W = 3.0;     // the pen: every bar the same weight, the dividers, the mouth and the print's edge alike
+  const float WM = W;      // the mouth's rule and the print's edge
   const float CLEAR = 2.5; // bare paper kept either side of every line, so it never drowns in the dots
 
   // Rects: the mouth (M) and the panel at the far end (R), the same shape about the same centre (stage.ts).
@@ -258,11 +258,11 @@ void main() {
     dl = dmin - W * 0.5;
   }
 
-  // The mouth: a heavier rule where the facade turns into the box.
+  // The mouth: the rule where the facade turns into the box, the same weight as every divider.
   float dmo = rectEdge(pDraw, m0, m1);
   line = max(line, ink(dmo, WM));
   dl = min(dl, dmo - WM * 0.5);
-  // The print's own edge: the same heavy rule, fixed to the sheet, closing the frame inside its paper border.
+  // The print's own edge: the same rule again, fixed to the sheet, closing the frame inside its paper border.
   vec2 e0 = uPrint.xy, e1 = uPrint.xy + uPrint.zw;
   float dpe = rectEdge(p, e0, e1);
   bool outside = p.x < e0.x || p.y < e0.y || p.x > e1.x || p.y > e1.y;
