@@ -2,18 +2,21 @@ import { useEffect, useRef } from 'react';
 import { computeStage, stageView } from '../lib/stage.ts';
 
 /**
- * The eye in the corner: a filmed eyeball (scripts/build-eye.mjs) under pink lids, sat in the print's bottom right
- * square and masked to its own circle. It is alive:
+ * The eye in the corner: a filmed eyeball (scripts/build-eye.mjs), sat in the print's bottom right square and masked
+ * to its own circle. No lids: it lives through the ball itself.
  * - it looks: at the pointer (or a touch), at the field while you type, and when nothing happens it glances about on
- *   its own in quick saccades. The look is the film slid a little inside its circle; the upper lid rides with it.
- * - it blinks: fast to close, slower to open, every few seconds, sometimes twice, and often with a big glance.
- * - it winks, slow and held, when it comes back from the cut-show with an answer, or when a new one is asked for.
- * - now and then it rolls round and back (the film's last 1.7 s), and a blink hides the cut back to rest.
- * The film loads a few seconds in, after the first screen; the poster stands in until then. Reduced motion: a still eye.
+ *   its own in quick saccades. The look is the film slid a little inside its circle.
+ * - its pupil answers: it widens as the pointer comes near and while you type, widens most when an answer is asked
+ *   for, and at rest it never quite holds still. The pupil is a dark disc laid exactly over the film's own and moved
+ *   with it, so it can only grow from the film's size, never shrink below it.
+ * - it breathes, a slow swell, and every few seconds it twitches: a quick squash and spring back.
+ * - when an answer is asked for, or it comes back from the cut-show, it rolls round and back (the film's last 1.7 s);
+ *   left alone it rolls now and then too.
+ * The film loads a few seconds in; the poster stands in until then. Reduced motion: a still eye.
  */
 
 interface EyeProps {
-  /** A new answer was asked for: wink. */
+  /** A new answer was asked for. */
   wink: number;
   /** Hidden while the cut-show has the screen. */
   away: boolean;
@@ -30,16 +33,20 @@ function place(el: HTMLElement) {
   const st = computeStage(v.w, v.h);
   const [cx, cy] = st.cell;
   const cell = Math.min(cx, cy);
-  const s = Math.round(Math.max(44, Math.min(112, cell * (v.w < 600 ? 1.05 : 0.86))));
+  const s = Math.round(Math.max(34, Math.min(84, cell * (v.w < 600 ? 0.8 : 0.62))));
   el.style.width = `${s}px`;
   el.style.left = `${Math.round(Math.min(v.w - 6 - s, v.w - cx / 2 - s / 2))}px`;
   el.style.top = `${Math.round(Math.min(v.h - 6 - s, v.h - cy / 2 - s / 2))}px`;
 }
 
+const f = (n: number) => n.toFixed(3);
+
 export function Eye({ wink, away }: EyeProps) {
   const ref = useRef<HTMLDivElement>(null);
+  const look = useRef<HTMLDivElement>(null);
   const vid = useRef<HTMLVideoElement>(null);
-  const blinkRef = useRef<(kind: 'blink' | 'wink') => void>(() => {});
+  const pupil = useRef<HTMLSpanElement>(null);
+  const cueRef = useRef<() => void>(() => {});
   const wasAway = useRef(away);
 
   useEffect(() => {
@@ -53,8 +60,10 @@ export function Eye({ wink, away }: EyeProps) {
 
   useEffect(() => {
     const el = ref.current;
+    const box = look.current;
     const v = vid.current;
-    if (!el || !v || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const pu = pupil.current;
+    if (!el || !box || !v || !pu || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     v.muted = true;
     const timers = new Set<number>();
     const later = (fn: () => void, ms: number) => {
@@ -65,22 +74,18 @@ export function Eye({ wink, away }: EyeProps) {
       timers.add(t);
     };
 
-    // ---- the lids ----
-    let shut = false;
-    let lastBlink = 0;
-    const blink = (kind: 'blink' | 'wink', then?: () => void) => {
-      if (shut) return;
-      shut = true;
-      lastBlink = performance.now();
-      const cls = kind === 'wink' ? 'is-wink' : 'is-shut';
-      el.classList.add(cls);
-      later(() => {
-        then?.();
-        el.classList.remove(cls);
-        later(() => (shut = false), kind === 'wink' ? 260 : 170);
-      }, kind === 'wink' ? 560 : 120);
+    // ---- the twitch: a quick squash and spring back ----
+    let lastTwitch = 0;
+    const twitch = () => {
+      if (rolling) return;
+      lastTwitch = performance.now();
+      el.classList.remove('is-twitch');
+      void el.offsetWidth;
+      el.classList.add('is-twitch');
     };
-    blinkRef.current = (kind) => blink(kind);
+    el.addEventListener('animationend', (e) => {
+      if (e.animationName === 'eye-twitch') el.classList.remove('is-twitch');
+    });
 
     // ---- the look ----
     let gx = 0;
@@ -89,24 +94,29 @@ export function Eye({ wink, away }: EyeProps) {
     let ty = 0;
     let pointerAt = 0;
     let typingAt = 0;
+    let near = 0;
     let rolling = false;
     const lookAt = (x: number, y: number, far = 520) => {
       const r = el.getBoundingClientRect();
-      let dx = (x - (r.left + r.width / 2)) / far;
-      let dy = (y - (r.top + r.height / 2)) / far;
+      const ddx = x - (r.left + r.width / 2);
+      const ddy = y - (r.top + r.height / 2);
+      let dx = ddx / far;
+      let dy = ddy / far;
       const m = Math.hypot(dx, dy);
       if (m > 1) {
         dx /= m;
         dy /= m;
       }
-      // a big jump of the eyes often comes with a blink
-      if (Math.hypot(dx - tx, dy - ty) > 0.9 && Math.random() < 0.5 && performance.now() - lastBlink > 1500) blink('blink');
+      // a big jump of the eyes now and then comes with a twitch
+      if (Math.hypot(dx - tx, dy - ty) > 0.9 && Math.random() < 0.35 && performance.now() - lastTwitch > 1500) twitch();
       tx = dx;
       ty = dy;
+      return Math.hypot(ddx, ddy);
     };
     const onPointer = (e: PointerEvent) => {
       pointerAt = performance.now();
-      lookAt(e.clientX, e.clientY);
+      const d = lookAt(e.clientX, e.clientY);
+      near = Math.max(0, 1 - d / 320);
     };
     const onKey = (e: KeyboardEvent) => {
       const field = (e.target as HTMLElement | null)?.closest?.('.ask');
@@ -123,13 +133,13 @@ export function Eye({ wink, away }: EyeProps) {
     const wander = () => {
       const now = performance.now();
       if (!rolling && now - pointerAt > 3500 && now - typingAt > 2500) {
-        if (Math.random() < 0.3) {
+        near *= 0.5;
+        if (Math.random() < 0.28) {
           tx = 0;
           ty = 0;
         } else {
           const a = Math.random() * Math.PI * 2;
           const d = 0.25 + Math.random() * 0.6;
-          if (Math.random() < 0.35 && now - lastBlink > 1500) blink('blink');
           tx = Math.cos(a) * d;
           ty = Math.sin(a) * d * 0.7;
         }
@@ -138,41 +148,53 @@ export function Eye({ wink, away }: EyeProps) {
     };
     wander();
 
-    // ---- the blinks, every few seconds, sometimes twice ----
-    const blinks = () => {
+    // every few seconds a twitch, sometimes two
+    const twitches = () => {
       later(() => {
         if (!rolling) {
-          blink('blink');
-          if (Math.random() < 0.2) later(() => blink('blink'), 340);
+          twitch();
+          if (Math.random() < 0.18) later(twitch, 330);
         }
-        blinks();
-      }, 2400 + Math.random() * 4800);
+        twitches();
+      }, 3200 + Math.random() * 5600);
     };
-    blinks();
+    twitches();
+
+    // ---- the pupil: a surge when an answer is asked for ----
+    let surge = 0;
 
     // ---- the film: loaded a few seconds in, then a roll now and then ----
     let ready = false;
     const rest = () => {
-      blink('blink', () => {
-        v.pause();
-        v.currentTime = 0;
-      });
-      later(() => (rolling = false), 300);
+      v.pause();
+      v.currentTime = 0;
+      later(() => {
+        rolling = false;
+        el.classList.remove('is-rolling');
+        twitch();
+      }, 60);
     };
     const roll = () => {
-      if (!ready || rolling || shut) return;
+      if (!ready || rolling) return;
       rolling = true;
+      el.classList.add('is-rolling');
       tx = 0;
       ty = 0;
       v.currentTime = ROLL_FROM;
       v.play().catch(() => {
         rolling = false;
+        el.classList.remove('is-rolling');
       });
     };
-    const rolls = () => later(() => {
-      if (performance.now() - typingAt > 4000) roll();
-      rolls();
-    }, 18000 + Math.random() * 22000);
+    cueRef.current = () => {
+      surge = 1;
+      later(roll, 700);
+    };
+    const rolls = () =>
+      later(() => {
+        if (performance.now() - typingAt > 4000) roll();
+        rolls();
+      }, 22000 + Math.random() * 24000);
     const onReady = () => {
       if (ready) return;
       ready = true;
@@ -185,14 +207,19 @@ export function Eye({ wink, away }: EyeProps) {
       v.load();
     }, 2500);
 
-    // ---- every frame: the eyes move in quick saccades, the upper lid rides with them ----
+    // ---- every frame: quick saccades, and a pupil that is never quite still ----
     let raf = 0;
-    const frame = () => {
+    let p = 1;
+    const frame = (now: number) => {
       gx += (tx - gx) * 0.3;
       gy += (ty - gy) * 0.3;
-      v.style.transform = `translate(${(gx * REACH * 100).toFixed(2)}%, ${(gy * REACH * 100).toFixed(2)}%) scale(${ZOOM})`;
-      el.style.setProperty('--lt', `${(11 + gy * 7).toFixed(2)}%`);
-      el.style.setProperty('--lb', `${(7 - gy * 3).toFixed(2)}%`);
+      box.style.transform = `translate(${f(gx * REACH * 100)}%, ${f(gy * REACH * 100)}%) scale(${ZOOM})`;
+      const typing = Math.max(0, 1 - (now - typingAt) / 2200);
+      surge *= 0.985;
+      const target =
+        1 + 0.06 + 0.04 * Math.sin(now / 900) * Math.sin(now / 2300) + near * 0.28 + typing * 0.3 + surge * 0.5;
+      p += (target - p) * 0.06;
+      pu.style.transform = `translate(-50%, -50%) scale(${f(p)})`;
       raf = requestAnimationFrame(frame);
     };
     raf = requestAnimationFrame(frame);
@@ -208,13 +235,13 @@ export function Eye({ wink, away }: EyeProps) {
     };
   }, []);
 
-  // a new answer asked for: wink (unless the cut-show has the screen; then it winks when it comes back)
+  // a new answer asked for: the pupil surges and the eye rolls (once it is back from the cut-show, if that is on)
   useEffect(() => {
-    if (wink && !away) blinkRef.current('wink');
+    if (wink && !away) cueRef.current();
   }, [wink]);
   useEffect(() => {
     if (wasAway.current && !away) {
-      const t = window.setTimeout(() => blinkRef.current('wink'), 450);
+      const t = window.setTimeout(() => cueRef.current(), 450);
       wasAway.current = away;
       return () => window.clearTimeout(t);
     }
@@ -224,17 +251,18 @@ export function Eye({ wink, away }: EyeProps) {
   return (
     <div ref={ref} className={`eye ${away ? 'is-away' : ''}`} aria-hidden="true">
       <div className="eye-ball">
-        <video
-          ref={vid}
-          className="eye-film"
-          poster={`${import.meta.env.BASE_URL}m/eye.webp`}
-          muted
-          playsInline
-          preload="auto"
-          disablePictureInPicture
-        />
-        <span className="eye-lid eye-lid-top" />
-        <span className="eye-lid eye-lid-bottom" />
+        <div ref={look} className="eye-look">
+          <video
+            ref={vid}
+            className="eye-film"
+            poster={`${import.meta.env.BASE_URL}m/eye.webp`}
+            muted
+            playsInline
+            preload="auto"
+            disablePictureInPicture
+          />
+          <span ref={pupil} className="eye-pupil" />
+        </div>
       </div>
     </div>
   );

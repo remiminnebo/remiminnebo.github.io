@@ -27,17 +27,29 @@ const INK = '#1f5fae';   // a royal blue with a trace of faded cerulean
 
 type Phase = 'idle' | 'thinking' | 'streaming' | 'done';
 
-/** The panel greets the visitor by their own clock. */
-function greeting(hour = new Date().getHours()) {
-  if (hour >= 5 && hour < 12) return 'Good morning.';
-  if (hour >= 12 && hour < 18) return 'Good afternoon.';
-  if (hour >= 18 && hour < 23) return 'Good evening.';
-  return 'Still awake?';
-}
+/**
+ * The oracle's greeting: one line drawn at random for each visit, always two beats so the M can stand between them.
+ * Short on both sides, so the type stays large.
+ */
+const GREETINGS = [
+  'Speak, seeker.',
+  'Truth awaits.',
+  'Seek within.',
+  'Ask everything.',
+  'Nothing hides.',
+  'Stars align.',
+  'Enter, wanderer.',
+  'Ask boldly.',
+  'Wander inward.',
+  'Cosmos listens.',
+  'All connects.',
+  'Know thyself.',
+];
+const greeting = () => GREETINGS[Math.floor(Math.random() * GREETINGS.length)];
 
 /**
  * The greeting, parted by the emblem: every greeting is two words, and the M stands between them in the very middle
- * of the sheet ("Still [M] awake?"). Both words are set at one size, fitted to the longer one.
+ * of the sheet ("Speak, [M] seeker."). Both words are set at one size, fitted to the longer one.
  */
 function Greeting({ text }: { text: string }) {
   const at = text.indexOf(' ');
@@ -53,6 +65,7 @@ function Greeting({ text }: { text: string }) {
 }
 
 function App() {
+  const [hello] = useState(greeting);
   const [input, setInput] = useState('');
   const [question, setQuestion] = useState('');
   const [answer, setAnswer] = useState('');
@@ -320,7 +333,7 @@ function App() {
           )}
 
           {!active && (
-            <Greeting text={greeting()} />
+            <Greeting text={hello} />
           )}
 
           {challenge && !historyOpen && (
