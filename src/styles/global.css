@@ -298,8 +298,7 @@ button {
   position: absolute;
   inset: 0;
   overflow: hidden;
-  /* the grade: colour that pops, contrast with snap, a touch of extra light. The function list matches the bleach
-     below so the two blend into each other rather than jump. */
+  /* the grade: colour that pops, contrast with snap, a touch of extra light */
   filter: grayscale(0) saturate(1.45) contrast(1.14) brightness(1.06);
 }
 
@@ -331,7 +330,6 @@ button {
   /* the faintest vignette: the corners just settle, the middle stays lit */
   background: radial-gradient(ellipse 90% 85% at 50% 50%, transparent 62%, rgb(6 10 24 / 0.26) 100%);
 }
-.trip.is-frozen .trip-vignette { opacity: 0.6; }
 
 /* light on the film: warm from the top left, cool from the bottom right, laid in soft light so it charges the
    colour rather than tinting it */
@@ -360,30 +358,17 @@ button {
   100% { translate: -17px 59px; }
 }
 
-/* The way back: the picture overexposes into the panel's own paper, and the layer lifts away over the real panel. */
+/* The way back: the picture washes into the panel's own paper as the frame settles (driven frame by frame), and the
+   layer lifts away over the real panel, quick off the mark. */
 .trip-paper {
   position: absolute;
   inset: 0;
   background: var(--paper);
   opacity: 0;
 }
-.trip.is-paper .trip-frame {
-  filter: grayscale(1) saturate(1) contrast(0.45) brightness(2.6);
-  transition: filter 500ms cubic-bezier(0.55, 0, 0.75, 0.3);
-}
-.trip.is-paper .trip-paper {
-  opacity: 1;
-  transition: opacity 500ms cubic-bezier(0.6, 0, 0.8, 0.4);
-}
-.trip.is-paper .trip-vignette,
-.trip.is-paper .trip-light,
-.trip.is-paper .trip-grain {
-  opacity: 0;
-  transition: opacity 260ms ease-out;
-}
 .trip.is-gone {
   opacity: 0;
-  transition: opacity 560ms cubic-bezier(0.7, 0, 0.9, 0.5);
+  transition: opacity var(--lift, 240ms) cubic-bezier(0.2, 0, 0, 1);
 }
 
 /* ————— the answer, told in pieces ————— */

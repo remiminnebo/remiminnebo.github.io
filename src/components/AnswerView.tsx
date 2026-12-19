@@ -65,6 +65,19 @@ export function AnswerView({
     }
   };
 
+  // Both clocks restart before the story's clock reads them (effects run in order): a new piece is timed from when
+  // it appears, not from when the last one did, and the piece on show when the trip ends gets its full time rather
+  // than the time it spent under the trip.
+  useEffect(() => {
+    shownAt.current = performance.now();
+    if (ready > 0 || whole) onPiece();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [idx, whole, ready > 0]);
+
+  useEffect(() => {
+    if (!paused) shownAt.current = performance.now();
+  }, [paused]);
+
   // the story's clock: each piece held for its reading time, then the next, then the whole
   useEffect(() => {
     if (whole || waiting || paused || ready === 0) return;
@@ -73,17 +86,6 @@ export function AnswerView({
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [idx, ready, streaming, waiting, whole, paused]);
-
-  // the piece on show when the trip ends gets its full time
-  useEffect(() => {
-    if (!paused) shownAt.current = performance.now();
-  }, [paused]);
-
-  useEffect(() => {
-    shownAt.current = performance.now();
-    if (ready > 0 || whole) onPiece();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [idx, whole, ready > 0]);
 
   const share = async () => {
     const url = await onShare();

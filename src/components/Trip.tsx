@@ -22,12 +22,17 @@ const MOMENTS = 14;
 // pulses rather than strobes
 const BEAT = 210;
 const DISSOLVE = 140;
-const FREEZE = 700;
 // it opens as a drop of ink from the M, spreading to the print's edge
 const OPEN = 620;
-// the way back: the frame draws in to the panel like a settling liquid, bleaches into its paper, and lifts away
-// over the answer
-const CONTRACT = 820;
+// The way back, in one breath: the frame draws in to the panel like a settling liquid while the picture, still
+// running, washes into the panel's paper; the answer is handed back underneath before it lands, and the paper lifts
+// off it.
+const SETTLE = 560;
+const HAND = 0.72;   // how far into the settle the answer and the M come back, under the paper
+const LIFT = 240;
+// the settle starts at speed and lands soft: it answers the moment the reel ends
+const easeOut = (k: number) => 1 - Math.pow(1 - k, 4);
+const smooth = (k: number) => k * k * (3 - 2 * k);
 
 const easeInOut = (k: number) => (k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2);
 const clamp01 = (k: number) => Math.min(1, Math.max(0, k));
@@ -70,7 +75,7 @@ function settlePath(outer: number[], inner: number[], k: number, seed: number) {
       const f = j / M;
       const u = (side + f) / 4;
       const lag = LAG * (0.5 + 0.5 * Math.sin(u * Math.PI * 2 * 2 + seed));
-      const p = easeInOut(clamp01((k - lag) / (1 - LAG)));
+      const p = easeOut(clamp01((k - lag) / (1 - LAG)));
       const x0 = a[0] + (b[0] - a[0]) * f;
       const y0 = a[1] + (b[1] - a[1]) * f;
       const x1 = c[0] + (d[0] - c[0]) * f;
@@ -80,8 +85,6 @@ function settlePath(outer: number[], inner: number[], k: number, seed: number) {
   });
   return `polygon(${pts.join(',')})`;
 }
-const BLEACH = 420;
-const SURFACE = 460;
 
 type Shot = { m: Moment; index: number; el: HTMLImageElement | HTMLVideoElement; still?: HTMLImageElement; ready: () => boolean };
 
@@ -298,37 +301,41 @@ export function Trip({ play, onDone }: TripProps) {
       at(t, () => cut(k));
       t += holds[k];
     }
-    // the freeze: the last moment stops dead where it is, a film on its frame
+    // The way back, in one breath. The last moment keeps running as the frame draws in to the white panel's own
+    // rectangle, and its picture washes into the panel's paper on the way. Before it lands the answer and the M are
+    // handed back underneath, and the paper lifts off them: no stop, no wait.
+    const paper = el.querySelector<HTMLElement>('.trip-paper');
+    const wear = Array.from(el.querySelectorAll<HTMLElement>('.trip-vignette, .trip-light, .trip-grain'));
     at(t, () => {
-      const last = layers[layers.length - 1];
-      if (last instanceof HTMLVideoElement) last.pause();
-      el.classList.add('is-frozen');
-    });
-    t += FREEZE;
-    // The way back. The stopped frame draws in from the print to the white panel's own rectangle; the picture
-    // overexposes into the panel's paper, like a print bleaching to white; then the layer lifts away over the real
-    // panel (the same paper), and there are the answer's first words and the M.
-    at(t, () => {
-      el.classList.remove('is-frozen');
       const outer = [0, 0, field.width, field.height];
       const inner = [inPanel[3], inPanel[0], field.width - inPanel[1], field.height - inPanel[2]];
-      trace(CONTRACT, (k) => {
-        el.style.clipPath = settlePath(outer, inner, k, seed);
-      });
+      let handed = false;
+      trace(
+        SETTLE,
+        (k) => {
+          el.style.clipPath = settlePath(outer, inner, k, seed);
+          const w = smooth(clamp01((k - 0.18) / 0.6));
+          if (paper) paper.style.opacity = w.toFixed(3);
+          for (const n of wear) n.style.opacity = (1 - w).toFixed(3);
+          if (!handed && k >= HAND) {
+            handed = true;
+            done.current(shots[shots.length - 1].index);
+          }
+        },
+        () => {
+          el.style.setProperty('--lift', `${LIFT}ms`);
+          el.style.transition = ''; // the opening set it to none; the lift is a transition
+          el.classList.add('is-gone');
+        },
+      );
     });
-    t += CONTRACT;
-    at(t, () => el.classList.add('is-paper'));
-    t += BLEACH;
-    at(t, () => {
-      // the M and the answer come back underneath while the paper lifts off them
-      done.current(shots[shots.length - 1].index);
-      el.classList.add('is-gone');
-    });
-    t += SURFACE;
+    t += SETTLE + LIFT + 40;
     const tidy = () => {
       cancelAnimationFrame(raf);
-      el.classList.remove('is-on', 'is-frozen', 'is-paper', 'is-gone');
+      el.classList.remove('is-on', 'is-gone');
       el.style.transition = 'none';
+      if (paper) paper.style.opacity = '';
+      for (const n of wear) n.style.opacity = '';
       el.style.clipPath = '';
       for (const k of ['inset', 'left', 'top', 'width', 'height'] as const) el.style[k] = '';
       for (const m of layers) {
