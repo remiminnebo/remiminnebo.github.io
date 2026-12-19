@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { HISTORY, type Moment } from '../lib/history.ts';
-import { computeStage } from '../lib/stage.ts';
+import { computeStage, stageView } from '../lib/stage.ts';
 
 const BASE = `${import.meta.env.BASE_URL}m/history/`;
 
@@ -214,11 +214,13 @@ export function Trip({ play, onDone }: TripProps) {
     // It plays across the whole print: the panel, the box's walls and the facade's ring, right out to the heavy
     // rule round the print, which stays as the screen's frame. It opens out of the emblem as a drop of ink from its
     // centre, spreading to fill it.
-    const W = window.innerWidth;
-    const H = window.innerHeight;
+    // The stage's own size, not the window's: a phone's keyboard, still up from the question, must not halve it.
+    // On a phone it takes the whole screen, edge to edge; on a larger one it stops at the print's rule.
+    const { w: W, h: H } = stageView();
     const [ex, ey, ew, eh] = computeStage(W, H).print;
     const RULE = 2; // half the print's rule, left showing
-    const field = new DOMRect(ex + RULE, ey + RULE, ew - 2 * RULE, eh - 2 * RULE);
+    const phone = W < 600;
+    const field = phone ? new DOMRect(0, 0, W, H) : new DOMRect(ex + RULE, ey + RULE, ew - 2 * RULE, eh - 2 * RULE);
     const mw = field.width;
     const mh = field.height;
     // the panel's size once asked (it may still be growing to it), centred, as the stage always is
