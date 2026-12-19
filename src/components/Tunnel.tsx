@@ -267,10 +267,12 @@ void main() {
   // the paper as the panel moves.
   float dpw = rectEdge(p, r0 - (W * 0.5 - 0.8), r1 + (W * 0.5 - 0.8));
   line = max(line, ink(dpw + penEdge(p), W + 1.6));
-  // The print runs to the window's edge, full bleed, with no rule round it. Below it (under a phone browser's bar)
-  // there is only bare sheet.
+  // The print's edge: one rule round the stage, just inside it, so the grid's outer row is closed on every side.
+  // Beyond it (under a phone's status bar and floating bar) the sky runs on, bare of lines.
   vec2 e0 = uPrint.xy, e1 = uPrint.xy + uPrint.zw;
   bool outside = p.x < e0.x || p.y < e0.y || p.x > e1.x || p.y > e1.y;
+  if (outside) line = 0.0;
+  line = max(line, ink(rectEdge(p, e0 + W * 0.5, e1 - W * 0.5) + penEdge(p), W));
   // The sky, printed as a two-colour riso on cream stock. The photograph only says where the sky is blue and where
   // the clouds are; the print does the rest. A pale blue is laid flat wherever there is sky, its edge breaking into
   // grit where it thins into cloud; over it a deeper blue runs through a fine 45-degree screen whose dots meet into
@@ -326,7 +328,6 @@ void main() {
   col *= 1.0 + (hash(floor(p)) - 0.5) * 0.04;
   col *= 0.985 + 0.025 * noise(p * 0.004 + 2.0);
   col = mix(col, uLine, line);
-  if (outside) col = uPaper;
 
   outColor = vec4(col, 1.0);
 }
@@ -564,7 +565,7 @@ export function Tunnel({ ink, pulse, asked, travelling, mood }: TunnelProps) {
       // whole device pixels only: a sub-pixel slide re-blends every dot's edge each frame and the screen shimmers
       gl.uniform2f(U.sky, Math.round(skyX * dpr) / dpr, Math.round(skyY * dpr) / dpr);
       gl.uniform1f(U.chain, chain);
-      const st = computeStage(sv.w, sv.h);
+      const st = computeStage(sv.w, sv.h, sv.top);
       gl.uniform4f(U.mouthR, st.mouth[0], st.mouth[1], st.mouth[2], st.mouth[3]);
       gl.uniform4f(U.print, st.print[0], st.print[1], st.print[2], st.print[3]);
       gl.uniform2f(U.cells, st.nx, st.ny);

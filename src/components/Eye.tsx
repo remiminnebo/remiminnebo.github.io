@@ -30,13 +30,14 @@ const ZOOM = 1.15;
 
 function place(el: HTMLElement) {
   const v = stageView();
-  const st = computeStage(v.w, v.h);
+  const st = computeStage(v.w, v.h, v.top);
   const [cx, cy] = st.cell;
   const cell = Math.min(cx, cy);
   const s = Math.round(Math.max(34, Math.min(84, cell * (v.w < 600 ? 0.8 : 0.62))));
+  const foot = v.top + v.h;
   el.style.width = `${s}px`;
   el.style.left = `${Math.round(Math.min(v.w - 6 - s, v.w - cx / 2 - s / 2))}px`;
-  el.style.top = `${Math.round(Math.min(v.h - 6 - s, v.h - cy / 2 - s / 2))}px`;
+  el.style.top = `${Math.round(Math.min(foot - 6 - s, foot - cy / 2 - s / 2))}px`;
 }
 
 const f = (n: number) => n.toFixed(3);
@@ -54,8 +55,20 @@ export function Eye({ wink, away }: EyeProps) {
     if (!el) return;
     const fit = () => place(el);
     fit();
+    // the stage moves with a phone's keyboard as well as with the window
+    const vv = window.visualViewport;
     window.addEventListener('resize', fit);
-    return () => window.removeEventListener('resize', fit);
+    vv?.addEventListener('resize', fit);
+    vv?.addEventListener('scroll', fit);
+    window.addEventListener('focusin', fit);
+    window.addEventListener('focusout', fit);
+    return () => {
+      window.removeEventListener('resize', fit);
+      vv?.removeEventListener('resize', fit);
+      vv?.removeEventListener('scroll', fit);
+      window.removeEventListener('focusin', fit);
+      window.removeEventListener('focusout', fit);
+    };
   }, []);
 
   useEffect(() => {

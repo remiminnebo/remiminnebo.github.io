@@ -26,7 +26,7 @@ export interface Stage {
   panel: { w: number; h: number; wOn: number; hOn: number };
 }
 
-export function computeStage(w: number, h: number): Stage {
+export function computeStage(w: number, h: number, top = 0): Stage {
   const border = 0;
   const pw = w;
   const ph = h;
@@ -59,50 +59,95 @@ export function computeStage(w: number, h: number): Stage {
     cell: [cx, cy],
     ring: depth,
     border,
-    print: [0, 0, pw, ph],
+    print: [0, top, pw, ph],
     band: [cx, cy],
-    mouth: [cx, cy, mw, mh],
+    mouth: [cx, top + cy, mw, mh],
     panel: { w: mw - 2 * depth, h: mh - 2 * depth, wOn: mw - 2 * on, hOn: mh - 2 * on },
   };
 }
 
 /**
- * The space the stage is laid out in. Its height is the browser's small viewport: the window as it is with the
- * browser's own bars showing. It doesn't shrink when a phone's keyboard opens, and on a phone browser whose address
- * bar floats over the page it stops short of the bar, so the print's bottom edge is never hidden under it. Below it
- * is only paper. Measured on every resize and kept, so nothing reads layout per frame.
+ * The space the stage is laid out in: the part of the window the browser leaves clear. On a phone the sky runs on
+ * under the status bar and the browser's floating bar (the page asks for the whole screen, viewport-fit=cover), but
+ * the stage keeps clear of both: it starts below the status bar (the safe area's top inset) and stops at the small
+ * viewport's foot, above the bar. While the keyboard is up and a field has the focus, the stage is the visible part of
+ * the page above the keyboard (the visual viewport, wherever the browser has panned it), so the whole composition
+ * refits there: the field sits just over the keyboard and nothing is pushed out of sight. Measured on every resize,
+ * pan and focus change, and kept, so nothing reads layout per frame.
  */
+export interface View {
+  w: number;
+  h: number;
+  /** The stage's top in the page, CSS px: the status bar's inset, or the visible area's top above the keyboard. */
+  top: number;
+  /** The keyboard is up. */
+  kb: boolean;
+}
 let probe: HTMLDivElement | null = null;
-let view = { w: 0, h: 0 };
+let inset: HTMLDivElement | null = null;
+let view: View = { w: 0, h: 0, top: 0, kb: false };
+let rest: View = { w: 0, h: 0, top: 0, kb: false };
 function measure() {
   if (!probe) {
     probe = document.createElement('div');
     probe.setAttribute('aria-hidden', 'true');
     probe.style.cssText = 'position:fixed;left:0;top:0;width:0;height:100svh;visibility:hidden;pointer-events:none';
     document.body.appendChild(probe);
+    inset = document.createElement('div');
+    inset.setAttribute('aria-hidden', 'true');
+    inset.style.cssText =
+      'position:fixed;left:0;top:0;width:0;height:env(safe-area-inset-top,0px);visibility:hidden;pointer-events:none';
+    document.body.appendChild(inset);
   }
   const root = document.documentElement;
   const w = root.clientWidth || window.innerWidth;
   const full = root.clientHeight || window.innerHeight;
   const small = probe.offsetHeight;
-  view = { w, h: small > 0 ? Math.min(small, full) : window.innerHeight };
+  const top = inset?.offsetHeight ?? 0;
+  const bottom = small > 0 ? Math.min(small, full) : window.innerHeight;
+  rest = { w, h: bottom - top, top, kb: false };
+  view = rest;
+  // the keyboard: a field has the focus and the visible part of the page is well short of the window
+  const vv = window.visualViewport;
+  const el = document.activeElement;
+  const typing = !!el && (el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && (el as HTMLInputElement).type !== 'button'));
+  if (vv && typing && w < 900 && vv.height < full * 0.82) {
+    const t = vv.offsetTop + (vv.offsetTop < top ? top - vv.offsetTop : 0);
+    view = { w, h: Math.max(160, vv.offsetTop + vv.height - t), top: t, kb: true };
+  }
   return view;
 }
 export function stageView() {
   return view.w ? view : measure();
 }
+/** The stage as it is with the keyboard down. */
+export function stageRest() {
+  if (!rest.w) measure();
+  return rest;
+}
 
-/** Size the panel and the border for the current window. Called before the first paint and on every resize. */
+/** Size the panel for the current window. Called before the first paint and on every resize, pan and focus change. */
 export function applyStage() {
-  const { w, h } = measure();
-  const s = computeStage(w, h);
-  const root = document.documentElement.style;
-  root.setProperty('--stage-h', `${h}px`);
-  root.setProperty('--panel-w', `${s.panel.w}px`);
-  root.setProperty('--panel-h', `${s.panel.h}px`);
-  root.setProperty('--panel-w-on', `${s.panel.wOn}px`);
-  root.setProperty('--panel-h-on', `${s.panel.hOn}px`);
-  root.setProperty('--border', `${s.border}px`);
-  root.setProperty('--band', `${Math.min(s.band[0], s.band[1])}px`);
+  const was = view.kb;
+  const { w, h, top, kb } = measure();
+  const s = computeStage(w, h, top);
+  const root = document.documentElement;
+  const st = root.style;
+  st.setProperty('--stage-h', `${h}px`);
+  st.setProperty('--stage-top', `${top}px`);
+  st.setProperty('--panel-w', `${s.panel.w}px`);
+  st.setProperty('--panel-h', `${s.panel.h}px`);
+  st.setProperty('--panel-w-on', `${s.panel.wOn}px`);
+  st.setProperty('--panel-h-on', `${s.panel.hOn}px`);
+  st.setProperty('--border', `${s.border}px`);
+  st.setProperty('--band', `${Math.min(s.band[0], s.band[1])}px`);
+  root.classList.toggle('kb', kb);
+  // the keyboard came or went: for a moment the panel follows quickly, in step with it
+  if (kb !== was) {
+    root.classList.add('kb-move');
+    window.clearTimeout(moveTimer);
+    moveTimer = window.setTimeout(() => root.classList.remove('kb-move'), 700);
+  }
   return s;
 }
+let moveTimer = 0;

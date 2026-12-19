@@ -35,7 +35,8 @@ html, body {
   margin: 0;
   height: 100%;
   overflow: hidden;
-  background: var(--paper);
+  /* the print covers it all; under a phone's bars, before the first frame, the sky's own pale blue */
+  background: #a7d1e8;
   color: var(--text);
   font-family: var(--sans);
   font-optical-sizing: auto;
@@ -93,7 +94,7 @@ button {
 .window {
   position: fixed;
   left: 50%;
-  top: calc(var(--stage-h, 100vh) / 2);   /* the middle of the stage, clear of a phone browser's floating bar */
+  top: calc(var(--stage-top, 0px) + var(--stage-h, 100vh) / 2);   /* the middle of the stage, clear of the bars */
   translate: -50% -50%;
   z-index: 1;
   width: var(--panel-w, 70vw);
@@ -104,6 +105,8 @@ button {
   /* no border of its own: the print draws its edge, in the same pen as every other line (Tunnel.tsx) */
   transition: width 0.9s var(--ease), height 0.9s var(--ease);
 }
+/* the keyboard came or went: the panel refits in step with it */
+.kb-move .window { transition: width 0.28s var(--ease), height 0.28s var(--ease), top 0.28s var(--ease); }
 
 /* Asked: the far end comes closer and opens up, and the tunnel follows it. */
 .window.is-active {
@@ -263,6 +266,15 @@ button {
   .greet { font-size: min(76px, 15cqh, calc(92cqw / (var(--chars) * 0.56))); text-align: center; }
   .greet-a { align-self: end; }
   .greet-b { align-self: start; }
+}
+
+/* The keyboard is up: the sheet is short, so the greeting steps aside and the M and the field share it. */
+.kb .window:not(.is-active) .greet { display: none; }
+.kb .window:not(.is-active) .title {
+  --m: min(76cqh, 70cqw);
+  grid-template-columns: 1fr;
+  grid-template-rows: 1fr;
+  justify-items: center;
 }
 
 /* ————— the emblem ————— */
@@ -762,7 +774,9 @@ button {
 
 /* Wide windows: the far end sits left of centre, so the box runs off at a slant. */
 @media (max-width: 600px) {
-  .grow-wrap { padding: 0 76px 0 0; text-align: left; }
+  /* the send pill's room is kept only once it shows, so the words have the whole line until then */
+  .grow-wrap { padding: 0; text-align: left; transition: padding 0.2s var(--ease); }
+  .ask:has(.ask-hint.visible) .grow-wrap { padding-right: 76px; }
   .past-acts { opacity: 1; }
   .past-item .past-when, .past-item.pinned .past-when { display: none; }
   .past-acts .word[aria-pressed='true'] { color: var(--text); text-decoration-color: currentColor; }
