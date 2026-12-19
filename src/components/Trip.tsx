@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { HISTORY, type Moment } from '../lib/history.ts';
-import { stageView } from '../lib/stage.ts';
+import { stageRest } from '../lib/stage.ts';
 
 const BASE = `${import.meta.env.BASE_URL}m/history/`;
 
@@ -219,15 +219,17 @@ export function Trip({ play, onDone }: TripProps) {
     // centre, spreading to fill it.
     // The stage's own size, not the window's: a phone's keyboard, still up from the question, must not halve it.
     // The print is full bleed, and so is the reel: it takes the whole stage, edge to edge.
-    const { w: W, h: H } = stageView();
-    const field = new DOMRect(0, 0, W, H);
+    const { w: W, h: H, top: T } = stageRest();
+    // the whole screen, edge to edge: under the status bar and a phone browser's floating bar too
+    const tall = document.querySelector('.print')?.clientHeight ?? 0;
+    const field = new DOMRect(0, 0, W, Math.max(T + H, tall));
     const mw = field.width;
     const mh = field.height;
     // the panel's size once asked (it may still be growing to it), centred, as the stage always is
     const css = getComputedStyle(document.documentElement);
     const pw = parseFloat(css.getPropertyValue('--panel-w-on')) || mw;
     const ph = parseFloat(css.getPropertyValue('--panel-h-on')) || mh;
-    const panel = new DOMRect((W - pw) / 2, (H - ph) / 2, pw, ph);
+    const panel = new DOMRect((W - pw) / 2, T + (H - ph) / 2, pw, ph);
     // the panel, as an inset of the field
     const inPanel = [panel.top - field.top, field.right - panel.right, field.bottom - panel.bottom, panel.left - field.left];
     Object.assign(el.style, { inset: 'auto', left: `${field.left}px`, top: `${field.top}px`, width: `${field.width}px`, height: `${field.height}px` });

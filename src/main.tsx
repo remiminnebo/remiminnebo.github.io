@@ -8,6 +8,11 @@ import { applyStage } from './lib/stage.ts';
 // size the panel to the stage before the first paint, and keep it fitted
 applyStage();
 window.addEventListener('resize', applyStage);
+// a phone's keyboard: the visible part of the page shrinks and pans; the stage refits there
+window.visualViewport?.addEventListener('resize', applyStage);
+window.visualViewport?.addEventListener('scroll', applyStage);
+window.addEventListener('focusin', () => requestAnimationFrame(applyStage));
+window.addEventListener('focusout', () => window.setTimeout(applyStage, 60));
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
