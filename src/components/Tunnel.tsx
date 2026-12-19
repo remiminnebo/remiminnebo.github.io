@@ -208,6 +208,7 @@ void main() {
 
   // Rects: the mouth (M) and the panel at the far end (R), the same shape about the same centre (stage.ts).
   vec2 m0 = uMouthR.xy, m1 = uMouthR.xy + uMouthR.zw;
+  float e0x = uPrint.x, e0y = uPrint.y, e1x = uPrint.x + uPrint.z, e1y = uPrint.y + uPrint.w;
   vec2 r0 = uWin.xy, r1 = uWin.xy + uWin.zw;
   vec2 cellSize = (m1 - m0) / uCells;   // near-square cells: the facade's grid runs on into the box, one to one
 
@@ -248,6 +249,9 @@ void main() {
       if (nearEdge) d.y = 1e9;
       d.y = min(d.y, de);
     }
+    // full bleed: the grid's own lines along the window's edge are not drawn, so no half line frames the sheet
+    if (min(p.x - e0x, e1x - p.x) < W) d.x = 1e9;
+    if (min(p.y - e0y, e1y - p.y) < W) d.y = 1e9;
     float dg = min(d.x, d.y);
     line = ink(dg + penEdge(pDraw), W);
   } else {
@@ -263,9 +267,9 @@ void main() {
   // the paper as the panel moves.
   float dpw = rectEdge(p, r0 - (W * 0.5 - 0.8), r1 + (W * 0.5 - 0.8));
   line = max(line, ink(dpw + penEdge(p), W + 1.6));
-  // The print's own edge: the same rule again, fixed to the sheet, closing the frame inside its paper border.
+  // The print runs to the window's edge, full bleed, with no rule round it. Below it (under a phone browser's bar)
+  // there is only bare sheet.
   vec2 e0 = uPrint.xy, e1 = uPrint.xy + uPrint.zw;
-  float dpe = rectEdge(p, e0, e1);
   bool outside = p.x < e0.x || p.y < e0.y || p.x > e1.x || p.y > e1.y;
   // The sky, printed as a two-colour riso on cream stock. The photograph only says where the sky is blue and where
   // the clouds are; the print does the rest. A pale blue is laid flat wherever there is sky, its edge breaking into
@@ -322,9 +326,7 @@ void main() {
   col *= 1.0 + (hash(floor(p)) - 0.5) * 0.04;
   col *= 0.985 + 0.025 * noise(p * 0.004 + 2.0);
   col = mix(col, uLine, line);
-  // the border: bare sheet, nothing printed on it but the rule along the print's edge
   if (outside) col = uPaper;
-  col = mix(col, uLine, ink(dpe + penEdge(p), WM));
 
   outColor = vec4(col, 1.0);
 }
@@ -367,15 +369,11 @@ interface TunnelProps {
   asked: number;
   /** True while the oracle thinks or writes. */
   travelling: boolean;
-  /** An answer is on the sheet: the drawing is switched out of its symmetry. */
-  wild: boolean;
-  /** Bumped to cut the drawing into a new shape: each piece of the story, each click. */
-  cut: number;
   /** The answer's mood, when it has a strong one: the sky turns into its kaleidoscope. */
   mood: Mood | null;
 }
 
-export function Tunnel({ ink, pulse, asked, travelling, wild, cut, mood }: TunnelProps) {
+export function Tunnel({ ink, pulse, asked, travelling, mood }: TunnelProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const inkRef = useRef(ink);
   const travelRef = useRef(travelling);
@@ -387,10 +385,6 @@ export function Tunnel({ ink, pulse, asked, travelling, wild, cut, mood }: Tunne
   useEffect(() => { if (asked > 0) boostRef.current = 9; }, [asked]);
   const moodRef = useRef(mood);
   useEffect(() => { moodRef.current = mood; }, [mood]);
-  const wildRef = useRef(wild);
-  const cutRef = useRef<() => void>(() => {});
-  useEffect(() => { wildRef.current = wild; cutRef.current(); }, [wild]);
-  useEffect(() => { if (cut > 0) cutRef.current(); }, [cut]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -510,51 +504,10 @@ export function Tunnel({ ink, pulse, asked, travelling, wild, cut, mood }: Tunne
     document.addEventListener('input', onInput);
     const panel = () => document.querySelector<HTMLElement>('.window');
 
-    // The switch. At rest the drawing is symmetrical: facade, mouth and panel one to one. With an answer on the
-    // sheet it is switched into one other figure, and only one: the same lines, one rule changed. Each change
-    // happens as a switch, two hard cuts through other figures before it lands.
-    //   where the lines land on the panel, t * scale + shift: a = ceiling, left wall; b = floor, right wall
-    type Figure = { a: number[]; b: number[]; facade: [number, number] };
-    const FIGURES: Figure[] = [
-      // crossed: every line lands on its mirror, so each wall is drawn as one big X
-      { a: [-1, 1, -1, 1], b: [-1, 1, -1, 1], facade: [0, 0] },
-      // a fan: every line of a wall lands on the middle of the panel's edge
-      { a: [0, 0.5, 0, 0.5], b: [0, 0.5, 0, 0.5], facade: [0, 0] },
-      // twisted: ceiling and floor land shifted opposite ways, the walls too, as if the far end had turned
-      { a: [1, 0.3, 1, -0.3], b: [1, -0.3, 1, 0.3], facade: [0, 0] },
-      // pinched: ceiling and floor gather into the middle third, the walls stay true
-      { a: [0.34, 0.33, 1, 0], b: [0.34, 0.33, 1, 0], facade: [0, 0] },
-      // slipped: the box is true, but the facade has slid half a cell and no longer meets the mouth
-      { a: [1, 0, 1, 0], b: [1, 0, 1, 0], facade: [0.5, 0.5] },
-    ];
-    let settled = Math.floor(Math.random() * FIGURES.length);
-    const other = (not: number) => (not + 1 + Math.floor(Math.random() * (FIGURES.length - 1))) % FIGURES.length;
-    let flashes: { figure: number; until: number }[] = [];
-    cutRef.current = () => {
-      if (reduced) return;
-      const t = performance.now();
-      const next = wildRef.current ? other(settled) : settled;
-      const f1 = other(next);
-      flashes = [
-        { figure: f1, until: t + 80 },
-        { figure: other(f1), until: t + 160 },
-      ];
-      settled = next;
-      depthV += 0.1;
-    };
-    // a click on anything on the sheet switches the drawing too
-    const onClick = (e: MouseEvent) => {
-      if ((e.target as HTMLElement).closest?.('.window button, .window [role="button"]')) cutRef.current();
-    };
-    document.addEventListener('click', onClick);
-
-    const geometry = (now: number) => {
-      while (flashes.length && now > flashes[0].until) flashes.shift();
-      const f = flashes.length ? FIGURES[flashes[0].figure] : wildRef.current ? FIGURES[settled] : null;
-      gl.uniform4fv(U.warpA, f ? f.a : [1, 0, 1, 0]);
-      gl.uniform4fv(U.warpB, f ? f.b : [1, 0, 1, 0]);
-      gl.uniform2fv(U.facadeShift, f ? f.facade : [0, 0]);
-    };
+    // The drawing is always the plain box: facade, mouth and panel one to one, every line landing on its own point.
+    gl.uniform4fv(U.warpA, [1, 0, 1, 0]);
+    gl.uniform4fv(U.warpB, [1, 0, 1, 0]);
+    gl.uniform2fv(U.facadeShift, [0, 0]);
 
     const frame = (now: number) => {
       const dt = Math.min((now - last) / 1000, 0.1);
@@ -615,7 +568,6 @@ export function Tunnel({ ink, pulse, asked, travelling, wild, cut, mood }: Tunne
       gl.uniform4f(U.mouthR, st.mouth[0], st.mouth[1], st.mouth[2], st.mouth[3]);
       gl.uniform4f(U.print, st.print[0], st.print[1], st.print[2], st.print[3]);
       gl.uniform2f(U.cells, st.nx, st.ny);
-      geometry(now);
       // the kaleidoscope turns in slowly and out a little faster; it keeps its kind while it fades
       const m = moodRef.current;
       if (m) kalMode = m === 'bloom' ? 0 : m === 'deep' ? 1 : 2;
@@ -659,7 +611,6 @@ export function Tunnel({ ink, pulse, asked, travelling, wild, cut, mood }: Tunne
       cancelAnimationFrame(raf);
       window.removeEventListener('resize', resize);
       document.removeEventListener('input', onInput);
-      document.removeEventListener('click', onClick);
       const el = panel();
       if (el) el.style.transform = '';
     };
