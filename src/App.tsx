@@ -18,6 +18,7 @@ import { FlashToast } from './components/FlashToast.tsx';
 import { ChallengeCard } from './components/ChallengeCard.tsx';
 import { SnakeGame } from './components/SnakeGame.tsx';
 import { Stamp } from './components/Stamp.tsx';
+import { Eye } from './components/Eye.tsx';
 import { Trip } from './components/Trip.tsx';
 import { moodOf } from './lib/mood.ts';
 
@@ -246,6 +247,7 @@ function App() {
       />
 
       <Stamp mode={emblem} turns={told} pulse={pulse} away={tripping} held={!typed} />
+      <Eye wink={story} away={tripping} />
       <Trip
         play={trip}
         onDone={() => setTripping(false)}
