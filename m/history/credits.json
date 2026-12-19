@@ -1,36 +1,6 @@
 [
  {
   "id": "01",
-  "kind": "photo",
-  "year": 1826,
-  "moment": "First surviving photograph, View from the Window at Le Gras (Niépce)",
-  "from": "01-first-photograph.jpg",
-  "author": "Joseph Nicéphore Niépce",
-  "licence": "Public domain",
-  "source": "https://commons.wikimedia.org/wiki/File:View_from_the_Window_at_Le_Gras,_Joseph_Nic%C3%A9phore_Ni%C3%A9pce.jpg"
- },
- {
-  "id": "02",
-  "kind": "photo",
-  "year": 1869,
-  "moment": "Golden Spike: the first transcontinental railroad joins at Promontory Summit",
-  "from": "02-golden-spike.jpg",
-  "author": "Andrew J. Russell (restoration: Adam Cuerden)",
-  "licence": "Public domain",
-  "source": "https://commons.wikimedia.org/wiki/File:East_and_West_Shaking_hands_at_the_laying_of_last_rail_Union_Pacific_Railroad_-_Restoration.jpg"
- },
- {
-  "id": "03",
-  "kind": "photo",
-  "year": 1888,
-  "moment": "The Eiffel Tower under construction",
-  "from": "03-eiffel-tower-rising.jpg",
-  "author": "Louis-Emile Durandelle",
-  "licence": "Public domain",
-  "source": "https://commons.wikimedia.org/wiki/File:Louis-Emile_Durandelle,_The_Eiffel_Tower_-_State_of_the_Construction,_1888.jpg"
- },
- {
-  "id": "04",
   "kind": "clip",
   "year": 1897,
   "moment": "L'Arrivée d'un train en gare de La Ciotat, the Lumière brothers' early cinema",
@@ -40,357 +10,77 @@
   "source": "https://commons.wikimedia.org/wiki/File:L%27Arriv%C3%A9e_d%27un_train_en_gare_de_La_Ciotat_(1897).webm"
  },
  {
-  "id": "05",
-  "kind": "photo",
-  "year": 1900,
-  "moment": "Immigrants arriving at Ellis Island",
-  "from": "04-ellis-island.jpg",
-  "author": "Unknown",
+  "id": "02",
+  "kind": "clip",
+  "year": 1904,
+  "moment": "Welding the big ring at the Westinghouse Works",
+  "from": "footage/36-westinghouse-big-ring.webm",
+  "author": "Billy Bitzer",
   "licence": "Public domain",
-  "source": "https://commons.wikimedia.org/wiki/File:Italian_immigrants_at_Ellis_Island.jpg"
+  "source": "https://commons.wikimedia.org/wiki/File:Welding_the_Big_Ring_-_Westinghouse_Works.webm"
+ },
+ {
+  "id": "03",
+  "kind": "clip",
+  "year": 1930,
+  "moment": "The Ford assembly line",
+  "from": "footage/35-ford-assembly-line.webm",
+  "author": "Ford Motor Company",
+  "licence": "Public domain",
+  "source": "https://commons.wikimedia.org/wiki/File:Ford_assembly_line(1930).webm"
+ },
+ {
+  "id": "04",
+  "kind": "clip",
+  "year": 1950,
+  "moment": "Living bacteria moving under the microscope",
+  "from": "footage/ia/bacteria-moving.mp4",
+  "author": "Encyclopedia Britannica Films, Inc. (Prelinger Archives)",
+  "licence": "Public domain (http://creativecommons.org/licenses/publicdomain/)",
+  "source": "https://archive.org/details/bacteria_friend_and_foe"
+ },
+ {
+  "id": "05",
+  "kind": "clip",
+  "year": 1956,
+  "moment": "Operators at the radar consoles of SAGE, the first great real-time computer network",
+  "from": "footage/ia/sage-radar-room.mp4",
+  "author": "IBM Corporation, Military Products Division (Prelinger Archives)",
+  "licence": "Public domain (http://creativecommons.org/licenses/publicdomain/)",
+  "source": "https://archive.org/details/OnGuard1956"
  },
  {
   "id": "06",
-  "kind": "photo",
-  "year": 1903,
-  "moment": "First powered flight, Wright Flyer at Kitty Hawk",
-  "from": "05-first-flight.jpg",
-  "author": "John T. Daniels",
-  "licence": "Public domain",
-  "source": "https://commons.wikimedia.org/wiki/File:First_flight2.jpg"
+  "kind": "clip",
+  "year": 1956,
+  "moment": "A hand at the control panel of the SAGE computer",
+  "from": "footage/ia/sage-control-panel.mp4",
+  "author": "IBM Corporation, Military Products Division (Prelinger Archives)",
+  "licence": "Public domain (http://creativecommons.org/licenses/publicdomain/)",
+  "source": "https://archive.org/details/OnGuard1956"
  },
  {
   "id": "07",
-  "kind": "photo",
-  "year": 1906,
-  "moment": "San Francisco earthquake and fire (Arnold Genthe)",
-  "from": "06-san-francisco-fire.jpg",
-  "author": "Arnold Genthe",
-  "licence": "Public domain",
-  "source": "https://commons.wikimedia.org/wiki/File:San_Francisco_Fire_Sacramento_Street_1906-04-18.jpg"
+  "kind": "clip",
+  "year": 1956,
+  "moment": "Inside the SAGE computer, IBM AN/FSQ-7",
+  "from": "footage/ia/sage-computer.mp4",
+  "author": "IBM Corporation, Military Products Division (Prelinger Archives)",
+  "licence": "Public domain (http://creativecommons.org/licenses/publicdomain/)",
+  "source": "https://archive.org/details/OnGuard1956"
  },
  {
   "id": "08",
-  "kind": "photo",
-  "year": 1911,
-  "moment": "Amundsen's expedition reaches the South Pole",
-  "from": "07-south-pole.jpg",
-  "author": "Unknown author",
+  "kind": "clip",
+  "year": 1967,
+  "moment": "Apollo 4: the Saturn V's interstage ring falls away toward the Earth",
+  "from": "footage/19-apollo-4-interstage.webm",
+  "author": "NASA",
   "licence": "Public domain",
-  "source": "https://commons.wikimedia.org/wiki/File:Roald_Amundsen_and_Helmer_Hanssen_make_observations_at_the_South_Pole,_1911_(6890566753,_restored_version).jpg"
+  "source": "https://commons.wikimedia.org/wiki/File:Apollo_4_separation_of_interstage_ring.webm"
  },
  {
   "id": "09",
-  "kind": "photo",
-  "year": 1912,
-  "moment": "Machu Picchu photographed after its clearing by Hiram Bingham's expedition",
-  "from": "08-machu-picchu.jpg",
-  "author": "Hiram Bingham III",
-  "licence": "Public domain",
-  "source": "https://commons.wikimedia.org/wiki/File:Machupicchu_hb10.jpg"
- },
- {
-  "id": "10",
-  "kind": "photo",
-  "year": 1912,
-  "moment": "RMS Titanic departs Southampton on her maiden voyage",
-  "from": "09-titanic.jpg",
-  "author": "Francis Godolphin Osbourne Stuart",
-  "licence": "Public domain",
-  "source": "https://commons.wikimedia.org/wiki/File:RMS_Titanic_3.jpg"
- },
- {
-  "id": "11",
-  "kind": "photo",
-  "year": 1913,
-  "moment": "Ford's moving assembly line",
-  "from": "10-assembly-line.jpg",
-  "author": "Unknown author",
-  "licence": "Public domain",
-  "source": "https://commons.wikimedia.org/wiki/File:Ford_assembly_line_-_1913.jpg"
- },
- {
-  "id": "12",
-  "kind": "photo",
-  "year": 1913,
-  "moment": "Inez Milholland leads the Woman Suffrage Procession, Washington",
-  "from": "11-suffrage-parade.jpg",
-  "author": "Unknown author",
-  "licence": "Public domain",
-  "source": "https://commons.wikimedia.org/wiki/File:Inez_Milholland,_Woman_Suffrage_Parade_cph.3a02915.jpg"
- },
- {
-  "id": "13",
-  "kind": "clip",
-  "year": 1913,
-  "moment": "Demonstration for women's suffrage, Amsterdam (Pathé newsreel)",
-  "from": "footage/03-suffrage-amsterdam.webm",
-  "author": "Eye Filmmuseum",
-  "licence": "Public domain",
-  "source": "https://commons.wikimedia.org/wiki/File:Amsterdam,_journaalonderwerpen_(1913)_-_betooging_voor_vrouwenkiesrecht.webm"
- },
- {
-  "id": "14",
-  "kind": "photo",
-  "year": 1914,
-  "moment": "Christmas Truce: British and German soldiers meet in no-man's-land",
-  "from": "12-christmas-truce.jpg",
-  "author": "Harold Burge Robson",
-  "licence": "Public domain",
-  "source": "https://commons.wikimedia.org/wiki/File:Christmas_Truce_1914_IWM_Q_50719.jpg"
- },
- {
-  "id": "15",
-  "kind": "photo",
-  "year": 1915,
-  "moment": "Shackleton's Endurance trapped in the Antarctic ice (Frank Hurley)",
-  "from": "13-endurance-ice.jpg",
-  "author": "Frank Hurley",
-  "licence": "Public domain",
-  "source": "https://commons.wikimedia.org/wiki/File:Sailing_ship_Endurance_trapped_and_crushed_by_ice_in_the_Antarctic,_1915_(exbt-ice-LongNight).jpg"
- },
- {
-  "id": "16",
-  "kind": "photo",
-  "year": 1925,
-  "moment": "Howard Carter examines Tutankhamun's coffin (Harry Burton)",
-  "from": "14-tutankhamun.jpg",
-  "author": "Harry Burton",
-  "licence": "Public domain",
-  "source": "https://commons.wikimedia.org/wiki/File:Howard_Carter_in_the_King_Tutankhamen%27s_tomb.jpg"
- },
- {
-  "id": "17",
-  "kind": "photo",
-  "year": 1929,
-  "moment": "Crowds outside the New York Stock Exchange in the Wall Street Crash",
-  "from": "15-wall-street-crash.jpg",
-  "author": "Unknown (U.S. government)",
-  "licence": "Public domain",
-  "source": "https://commons.wikimedia.org/wiki/File:Crowd_outside_nyse.jpg"
- },
- {
-  "id": "18",
-  "kind": "photo",
-  "year": 1930,
-  "moment": "Gandhi's Salt March",
-  "from": "16-salt-march.jpg",
-  "author": "Unknown",
-  "licence": "Public domain",
-  "source": "https://commons.wikimedia.org/wiki/File:Marche_sel.jpg"
- },
- {
-  "id": "19",
-  "kind": "photo",
-  "year": 1930,
-  "moment": "A worker bolts beams on the rising Empire State Building (Lewis Hine)",
-  "from": "17-empire-state-worker.jpg",
-  "author": "Lewis Hine",
-  "licence": "Public domain",
-  "source": "https://commons.wikimedia.org/wiki/File:Photograph_of_a_Workman_on_the_Framework_of_the_Empire_State_Building_-_NARA_-_518290.jpg"
- },
- {
-  "id": "20",
-  "kind": "photo",
-  "year": 1931,
-  "moment": "Great Depression breadline, Chicago",
-  "from": "18-breadline.jpg",
-  "author": "Unknown",
-  "licence": "Public domain",
-  "source": "https://commons.wikimedia.org/wiki/File:Unemployed_men_queued_outside_a_depression_soup_kitchen_opened_in_Chicago_by_Al_Capone,_02-1931_-_NARA_-_541927.jpg"
- },
- {
-  "id": "21",
-  "kind": "photo",
-  "year": 1935,
-  "moment": "Dust Bowl storm approaching Stratford, Texas",
-  "from": "19-dust-storm.jpg",
-  "author": "George Everett Marsh Jr.",
-  "licence": "Public domain",
-  "source": "https://commons.wikimedia.org/wiki/File:Dust-storm-Texas-1935.png"
- },
- {
-  "id": "22",
-  "kind": "photo",
-  "year": 1936,
-  "moment": "Migrant Mother (Dorothea Lange)",
-  "from": "20-migrant-mother.jpg",
-  "author": "Dorothea Lange",
-  "licence": "Public domain",
-  "source": "https://commons.wikimedia.org/wiki/File:Lange-MigrantMother02.jpg"
- },
- {
-  "id": "23",
-  "kind": "clip",
-  "year": 1937,
-  "moment": "The Hindenburg disaster at Lakehurst (Universal Newsreel)",
-  "from": "footage/04-hindenburg.webm",
-  "author": "Universal Newsreel",
-  "licence": "Public domain",
-  "source": "https://commons.wikimedia.org/wiki/File:1937-05-10_Special_Release_-_Zeppelin_Explodes_Scores_Dead.ogv"
- },
- {
-  "id": "24",
-  "kind": "photo",
-  "year": 1943,
-  "moment": "Women at work in wartime industry (Alfred T. Palmer)",
-  "from": "22-riveter.jpg",
-  "author": "Alfred T. Palmer",
-  "licence": "Public domain",
-  "source": "https://commons.wikimedia.org/wiki/File:Rosie_the_Riveter_(Vultee)_DS.jpg"
- },
- {
-  "id": "25",
-  "kind": "photo",
-  "year": 1944,
-  "moment": "D-Day: Into the Jaws of Death, Omaha Beach",
-  "from": "23-d-day.jpg",
-  "author": "Chief Photographer's Mate (CPHoM) Robert F. Sargent",
-  "licence": "Public domain",
-  "source": "https://commons.wikimedia.org/wiki/File:Into_the_Jaws_of_Death_23-0455M_edit.jpg"
- },
- {
-  "id": "26",
-  "kind": "photo",
-  "year": 1944,
-  "moment": "Liberation of Paris, crowds on the Champs-Élysées",
-  "from": "24-paris-liberated.jpg",
-  "author": "Jack Downey, U.S. Office of War Information",
-  "licence": "Public domain",
-  "source": "https://commons.wikimedia.org/wiki/File:Crowds_of_French_patriots_line_the_Champs_Elysees-edit2.jpg"
- },
- {
-  "id": "27",
-  "kind": "photo",
-  "year": 1945,
-  "moment": "Trinity, the first nuclear test",
-  "from": "25-trinity.jpg",
-  "author": "United States Department of Energy",
-  "licence": "Public domain",
-  "source": "https://commons.wikimedia.org/wiki/File:Trinity_Detonation_T%26B.jpg"
- },
- {
-  "id": "28",
-  "kind": "photo",
-  "year": 1945,
-  "moment": "Mushroom cloud over Nagasaki",
-  "from": "26-nagasaki-cloud.jpg",
-  "author": "Charles Levy",
-  "licence": "Public domain",
-  "source": "https://commons.wikimedia.org/wiki/File:Nagasakibomb.jpg"
- },
- {
-  "id": "29",
-  "kind": "photo",
-  "year": 1945,
-  "moment": "V-J Day in Times Square (Victor Jorgensen)",
-  "from": "27-vj-day-kiss.jpg",
-  "author": "Victor Jorgensen",
-  "licence": "Public domain",
-  "source": "https://commons.wikimedia.org/wiki/File:Kissing_the_War_Goodbye.jpg"
- },
- {
-  "id": "30",
-  "kind": "clip",
-  "year": 1946,
-  "moment": "Operation Crossroads 'Baker' underwater nuclear test, Bikini Atoll",
-  "from": "footage/05-crossroads-baker.webm",
-  "author": "United States Department of Energy, United States Navy",
-  "licence": "Public domain",
-  "source": "https://commons.wikimedia.org/wiki/File:Baker_Shot.ogv"
- },
- {
-  "id": "31",
-  "kind": "photo",
-  "year": 1947,
-  "moment": "Programming ENIAC, the first general-purpose electronic computer",
-  "from": "28-eniac.jpg",
-  "author": "Unknown author",
-  "licence": "Public domain",
-  "source": "https://commons.wikimedia.org/wiki/File:Glen_Beck_and_Betty_Snyder_program_the_ENIAC_in_building_328_at_the_Ballistic_Research_Laboratory.jpg"
- },
- {
-  "id": "32",
-  "kind": "photo",
-  "year": 1948,
-  "moment": "Berlin Airlift: Berliners watch a C-54 land at Tempelhof",
-  "from": "29-berlin-airlift.jpg",
-  "author": "Henry Ries / USAF",
-  "licence": "Public domain",
-  "source": "https://commons.wikimedia.org/wiki/File:C-54_landing_at_Tempelhof.jpg"
- },
- {
-  "id": "33",
-  "kind": "clip",
-  "year": 1948,
-  "moment": "The Berlin Airlift (British government film)",
-  "from": "footage/06-berlin-airlift.webm",
-  "author": "United Kingdom Government (several agencies)",
-  "licence": "Public domain",
-  "source": "https://commons.wikimedia.org/wiki/File:Berlin_airlift_full_res.webm"
- },
- {
-  "id": "34",
-  "kind": "photo",
-  "year": 1963,
-  "moment": "Martin Luther King Jr. at the March on Washington",
-  "from": "31-march-on-washington.jpg",
-  "author": "Rowland Scherman",
-  "licence": "Public domain",
-  "source": "https://commons.wikimedia.org/wiki/File:Martin_Luther_King_-_March_on_Washington.jpg"
- },
- {
-  "id": "35",
-  "kind": "photo",
-  "year": 1965,
-  "moment": "Ed White's spacewalk, Gemini 4",
-  "from": "33-spacewalk.jpg",
-  "author": "NASA",
-  "licence": "Public domain",
-  "source": "https://commons.wikimedia.org/wiki/File:Ed_White_performs_first_U.S._spacewalk_-_GPN-2006-000025.jpg"
- },
- {
-  "id": "36",
-  "kind": "photo",
-  "year": 1968,
-  "moment": "Earthrise, Apollo 8",
-  "from": "34-earthrise.jpg",
-  "author": "NASA/Bill Anders",
-  "licence": "Public domain",
-  "source": "https://commons.wikimedia.org/wiki/File:NASA-Apollo8-Dec24-Earthrise.jpg"
- },
- {
-  "id": "37",
-  "kind": "photo",
-  "year": 1969,
-  "moment": "Apollo 11 launches on a Saturn V",
-  "from": "35-apollo-11-launch.jpg",
-  "author": "NASA",
-  "licence": "Public domain",
-  "source": "https://commons.wikimedia.org/wiki/File:Apollo_11_Launch_-_GPN-2000-000630.jpg"
- },
- {
-  "id": "38",
-  "kind": "photo",
-  "year": 1969,
-  "moment": "Buzz Aldrin on the Moon, Apollo 11",
-  "from": "36-man-on-the-moon.jpg",
-  "author": "Neil Armstrong",
-  "licence": "Public domain",
-  "source": "https://commons.wikimedia.org/wiki/File:Aldrin_Apollo_11_original.jpg"
- },
- {
-  "id": "39",
-  "kind": "photo",
-  "year": 1969,
-  "moment": "A human bootprint in lunar soil, Apollo 11",
-  "from": "37-bootprint.jpg",
-  "author": "NASA / Buzz Aldrin",
-  "licence": "Public domain",
-  "source": "https://commons.wikimedia.org/wiki/File:Apollo_11_bootprint.jpg"
- },
- {
-  "id": "40",
   "kind": "clip",
   "year": 1969,
   "moment": "Apollo 11 Saturn V engines ignite, 500 fps launch-tower camera",
@@ -400,7 +90,7 @@
   "source": "https://commons.wikimedia.org/wiki/File:Apollo_11_launch,_video_of_engines_at_500_fps_(camera_E-8).ogv"
  },
  {
-  "id": "41",
+  "id": "10",
   "kind": "clip",
   "year": 1969,
   "moment": "Apollo 11 moonwalk",
@@ -410,47 +100,177 @@
   "source": "https://commons.wikimedia.org/wiki/File:Apollo_11_Moonwalk_Montage.webm"
  },
  {
-  "id": "42",
-  "kind": "photo",
-  "year": 1972,
-  "moment": "The Blue Marble, Apollo 17",
-  "from": "38-blue-marble.jpg",
-  "author": "NASA/Apollo 17 crew; taken by either Harrison Schmitt or Ron Evans",
+  "id": "11",
+  "kind": "clip",
+  "year": 2005,
+  "moment": "A Space Shuttle main engine fired at night on test stand A-1",
+  "from": "footage/17-ssme-night-test.webm",
+  "author": "NASA",
   "licence": "Public domain",
-  "source": "https://commons.wikimedia.org/wiki/File:The_Earth_seen_from_Apollo_17.jpg"
+  "source": "https://commons.wikimedia.org/wiki/File:SSME_test_A-1.ogv"
  },
  {
-  "id": "43",
-  "kind": "photo",
-  "year": 1980,
-  "moment": "Eruption of Mount St. Helens",
-  "from": "39-mount-st-helens.jpg",
-  "author": "Austin Post",
+  "id": "12",
+  "kind": "clip",
+  "year": 2010,
+  "moment": "Space Shuttle Atlantis clears the tower, STS-132",
+  "from": "footage/22-sts-132-liftoff.webm",
+  "author": "NASA",
   "licence": "Public domain",
-  "source": "https://commons.wikimedia.org/wiki/File:MSH80_eruption_mount_st_helens_05-18-80.jpg"
+  "source": "https://commons.wikimedia.org/wiki/File:STS-132_Liftoff_Space_Shuttle_Atlantis.ogv"
  },
  {
-  "id": "44",
-  "kind": "photo",
-  "year": 1989,
-  "moment": "The Berlin Wall opens at Potsdamer Platz",
-  "from": "40-berlin-wall-opens.jpg",
-  "author": "U.S. Department of Defense (Combined Military Service Digital Photographic Files)",
+  "id": "13",
+  "kind": "clip",
+  "year": 2011,
+  "moment": "From the Atlantic to the Sahara, seen from orbit",
+  "from": "footage/13-atlantic-to-africa.webm",
+  "author": "ISS Expedition 29 crew",
   "licence": "Public domain",
-  "source": "https://commons.wikimedia.org/wiki/File:A_crowd_of_West_German_citizens_gathers_at_the_newly_created_opening_in_the_Berlin_Wall_at_Potsdamer_Platz.jpg"
+  "source": "https://commons.wikimedia.org/wiki/File:Atlantic_Ocean_to_Africa.ogv"
  },
  {
-  "id": "45",
-  "kind": "photo",
-  "year": 1995,
-  "moment": "Pillars of Creation, Hubble Space Telescope",
-  "from": "41-pillars-of-creation.jpg",
-  "author": "NASA, Jeff Hester and Paul Scowen (Arizona State University)",
+  "id": "14",
+  "kind": "clip",
+  "year": 2011,
+  "moment": "The cities of Western Europe at night, from the International Space Station",
+  "from": "footage/34-western-europe-night.webm",
+  "author": "ISS Expedition 29 crew",
   "licence": "Public domain",
-  "source": "https://commons.wikimedia.org/wiki/File:Eagle_nebula_pillars.jpg"
+  "source": "https://commons.wikimedia.org/wiki/File:Western_Europe.ogv"
  },
  {
-  "id": "46",
+  "id": "15",
+  "kind": "clip",
+  "year": 2015,
+  "moment": "The sunlit Earth streaming past the International Space Station",
+  "from": "footage/11-earth-flyover-iss.webm",
+  "author": "NASA",
+  "licence": "Public domain",
+  "source": "https://commons.wikimedia.org/wiki/File:Time-lapse_Earth_Flyover_from_NASA_Astronaut_in_Space.webm"
+ },
+ {
+  "id": "16",
+  "kind": "clip",
+  "year": 2015,
+  "moment": "A solar eruption filmed by the Solar Dynamics Observatory",
+  "from": "footage/14-sdo-eruption.webm",
+  "author": "NASA's Scientific Visualization Studio / Solar Dynamics Observatory",
+  "licence": "Public domain",
+  "source": "https://commons.wikimedia.org/wiki/File:SDO_Video_Toolkit_(SVS14126_-_New_Trebuchet_mkII).webm"
+ },
+ {
+  "id": "17",
+  "kind": "clip",
+  "year": 2016,
+  "moment": "Euglena swimming under the microscope",
+  "from": "footage/31-euglena.webm",
+  "author": "Berkshire Community College Bioscience Image Library",
+  "licence": "CC0",
+  "source": "https://commons.wikimedia.org/wiki/File:Video-_Euglena.webm"
+ },
+ {
+  "id": "18",
+  "kind": "clip",
+  "year": 2016,
+  "moment": "Cyanobacteria gliding under the microscope",
+  "from": "footage/32-cyanobacteria.webm",
+  "author": "Berkshire Community College Bioscience Image Library",
+  "licence": "CC0",
+  "source": "https://commons.wikimedia.org/wiki/File:Video-_The_Cyanobacteria-_Oscillatoria_and_Gleocapsa.webm"
+ },
+ {
+  "id": "19",
+  "kind": "clip",
+  "year": 2016,
+  "moment": "Chloroplasts circling inside a living leaf cell",
+  "from": "footage/33-cytoplasmic-streaming-300x.webm",
+  "author": "Berkshire Community College Bioscience Image Library",
+  "licence": "CC0",
+  "source": "https://commons.wikimedia.org/wiki/File:Video-_cytoplasmic_streaming_in_Egeria_densa.webm"
+ },
+ {
+  "id": "20",
+  "kind": "clip",
+  "year": 2016,
+  "moment": "Moonlight on the ocean and city lights, from orbit",
+  "from": "footage/39-ocean-glint-city-lights.webm",
+  "author": "NASA",
+  "licence": "Public domain",
+  "source": "https://commons.wikimedia.org/wiki/File:Ocean_Moon_Glint_and_City_Night_Lights_in_4K.webm"
+ },
+ {
+  "id": "21",
+  "kind": "clip",
+  "year": 2017,
+  "moment": "The aurora australis rolling beneath the International Space Station",
+  "from": "footage/10-aurora-from-iss.webm",
+  "author": "NASA's Scientific Visualization Studio",
+  "licence": "Public domain",
+  "source": "https://commons.wikimedia.org/wiki/File:Aurora_Australis_as_seen_from_ISS_(SVS31281_-_1080p25).webm"
+ },
+ {
+  "id": "22",
+  "kind": "clip",
+  "year": 2017,
+  "moment": "An RS-25 rocket engine on the test stand, a rainbow in its plume",
+  "from": "footage/16-rs25-rainbow.webm",
+  "author": "NASA's Marshall Center",
+  "licence": "Public domain",
+  "source": "https://commons.wikimedia.org/wiki/File:Rainbows_and_rocket_engine.webm"
+ },
+ {
+  "id": "23",
+  "kind": "clip",
+  "year": 2017,
+  "moment": "Orion's launch-abort jettison motor in a hot-fire test",
+  "from": "footage/18-las-hot-fire.webm",
+  "author": "NASA Johnson",
+  "licence": "Public domain",
+  "source": "https://commons.wikimedia.org/wiki/File:Launch_Abort_System_(LAS)_Jettison_Motor_Hot_Fire_Test.webm"
+ },
+ {
+  "id": "24",
+  "kind": "clip",
+  "year": 2020,
+  "moment": "A Falcon 9 first stage lands itself",
+  "from": "footage/21-falcon-9-landing.webm",
+  "author": "U.S. Space Force/30th Space Wing/Mark Mackley and Aaron Taubman",
+  "licence": "Public domain",
+  "source": "https://commons.wikimedia.org/wiki/File:Falcon_9_Flight_99_first_stage_landing_(KSC-20201121-MH-MAT01-0001).webm"
+ },
+ {
+  "id": "25",
+  "kind": "clip",
+  "year": 2022,
+  "moment": "Magnetic loops of a solar flare, Solar Dynamics Observatory",
+  "from": "footage/15-sdo-sparkling-flare.webm",
+  "author": "NASA's Scientific Visualization Studio / Solar Dynamics Observatory",
+  "licence": "Public domain",
+  "source": "https://commons.wikimedia.org/wiki/File:Sun_Produces_Sparkling_Flare_on_May_19,_2022_(SVS14163_-_May_19_M5pt6_Flare_CU_1).webm"
+ },
+ {
+  "id": "26",
+  "kind": "clip",
+  "year": 2022,
+  "moment": "Artemis I lights up the night",
+  "from": "footage/20-artemis-1-causeway.webm",
+  "author": "NASA Marshall Space Flight Center",
+  "licence": "Public domain",
+  "source": "https://commons.wikimedia.org/wiki/File:Artemis_I_Launch_from_NASA_Causeway_(Slo_Mo)_(GX010506).webm"
+ },
+ {
+  "id": "27",
+  "kind": "clip",
+  "year": 2023,
+  "moment": "Clouds over the Caribbean, watched by a weather satellite",
+  "from": "footage/12-goes-rope-clouds.webm",
+  "author": "NOAA",
+  "licence": "Public domain",
+  "source": "https://commons.wikimedia.org/wiki/File:Earth_from_Orbit-_Rope_Clouds_(NESDIS_2023-02-02_2023_02_02_RopeClouds_UHD_NO_TEXT).webm"
+ },
+ {
+  "id": "28",
   "kind": "clip",
   "year": 2025,
   "moment": "Sunrise over the night side of Earth, seen from the International Space Station",
@@ -458,5 +278,15 @@
   "author": "NASA Johnson Space Center",
   "licence": "Public domain",
   "source": "https://commons.wikimedia.org/wiki/File:ISS073-E-307646-308531-20250620-Night_-_2025-06-20_ISS073_886_Night.webm"
+ },
+ {
+  "id": "29",
+  "kind": "clip",
+  "year": 2025,
+  "moment": "A robot welds the pressure vessel of an Orion spacecraft",
+  "from": "footage/37-orion-final-weld.webm",
+  "author": "NASA Michoud Assembly Facility",
+  "licence": "Public domain",
+  "source": "https://commons.wikimedia.org/wiki/File:Orion_Pressure_Vessel_V_Final_Weld_(20250801_Orion_ArtV-FinalWeld_VoY).webm"
  }
 ]
