@@ -74,6 +74,8 @@ function App() {
   // the greeting parts round the M and the field appears, already holding the key they pressed. A shared link
   // arrives awake.
   const [awake, setAwake] = useState(() => new URLSearchParams(window.location.search).has('share'));
+  // the first screen's picture: mounted until its dissolve has finished
+  const [picture, setPicture] = useState(() => !awake);
   const [pulse, setPulse] = useState(0);
   // the main M holds still until the visitor's first keystroke
   const [typed, setTyped] = useState(false);
@@ -244,7 +246,6 @@ function App() {
       />
 
       <Stamp mode={emblem} turns={told} pulse={pulse} away={tripping} held={!typed} />
-      <Stamp deck="badge" mode={emblem} turns={told} pulse={pulse} away={tripping} />
       <Trip
         play={trip}
         onDone={() => setTripping(false)}
@@ -252,9 +253,19 @@ function App() {
 
       {/* The panel at the far end of the tunnel. The tunnel fits itself to this box every frame. */}
       <main className={`window ${active ? 'is-active' : ''} ${awake ? '' : 'is-landing'}`} aria-label="minnebo.ai">
+        {/* The first screen: the sheet filled with the boulevard and its pink M. The first key or tap dissolves it
+            into the paper, and the chat is underneath. A shared link arrives awake and never sees it. */}
+        {picture && (
+          <img
+            className={`landing-picture ${awake ? 'is-gone' : ''}`}
+            src={`${import.meta.env.BASE_URL}m/landing.webp`}
+            alt=""
+            decoding="async"
+            onTransitionEnd={() => awake && setPicture(false)}
+          />
+        )}
         {!awake && (
           <div className="landing">
-            <span className="emblem-stage" />
             <span className="sr-only">Press any key or tap to ask the oracle.</span>
           </div>
         )}

@@ -164,18 +164,29 @@ button {
   animation: notice 2s ease both;
 }
 
-/* The first screen: nothing on the sheet but the M, as big as the sheet will hold it, alive. */
+/* The first screen: the sheet filled edge to edge with the boulevard and its pink M. On a tall sheet the crop keeps
+   the M, which stands left of the middle. The first key or tap dissolves it into the paper. */
 .landing {
   flex: 1;
   min-height: 0;
-  display: grid;
-  place-items: center;
-  padding: var(--pad);
-  container-type: size;
 }
-.landing .emblem-stage { width: min(96cqh, 70cqw); height: min(96cqh, 70cqw); }
+.landing-picture {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 58%;
+  pointer-events: none;
+  transition: opacity 0.8s var(--ease), filter 0.8s var(--ease);
+}
 @media (orientation: portrait) {
-  .landing .emblem-stage { width: min(80cqh, 100cqw); height: min(80cqh, 100cqw); }
+  .landing-picture { object-position: 25% 58%; }
+}
+.landing-picture.is-gone {
+  opacity: 0;
+  filter: brightness(1.25) saturate(0.5);
 }
 .sr-only {
   position: absolute;
@@ -258,8 +269,7 @@ button {
 /* The studio's mark, set in the middle of the sheet like a printmaker's seal: an M from the series, cut out with
    a lane of bare paper round it as every line has, dissolving into the next M in halftone dots as the page lives. */
 /* placed by Stamp.tsx in the middle of whichever view is up, in the space marked .emblem-stage */
-.stamp,
-.stamp-badge {
+.stamp {
   position: fixed;
   left: 0;
   top: 0;
@@ -273,10 +283,7 @@ button {
 }
 
 
-.stamp-badge { z-index: 4; }
-
-.stamp canvas,
-.stamp-badge canvas {
+.stamp canvas {
   display: block;
   width: 100%;
   height: 100%;

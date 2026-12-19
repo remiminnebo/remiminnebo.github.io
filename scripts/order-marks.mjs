@@ -3,17 +3,15 @@
 // two silhouettes overlap) and the colour (what the inside of each is made of). Reads the plates built by
 // scripts/build-marks.mjs, rewrites scripts/marks.json; build the marks again after it.
 //   node scripts/build-marks.mjs && node scripts/order-marks.mjs && node scripts/build-marks.mjs
-//   DECK=badge … the same for the corner badge (scripts/badge.json; only its first stays where it is)
 import sharp from 'sharp';
 import fs from 'node:fs';
 
-const BADGE = process.env.DECK === 'badge';
-const DIR = new URL(BADGE ? '../public/m/badge/' : '../public/m/mark/', import.meta.url).pathname;
-const LIST = new URL(BADGE ? './badge.json' : './marks.json', import.meta.url);
+const DIR = new URL('../public/m/mark/', import.meta.url).pathname;
+const LIST = new URL('./marks.json', import.meta.url);
 const names = JSON.parse(fs.readFileSync(LIST));
 const G = 48;
 // the series opens on the main M (held until the first key), then the two the series was asked to start with
-const FIXED = BADGE ? 1 : 3;
+const FIXED = 3;
 
 const feats = [];
 for (let i = 0; i < names.length; i++) {
