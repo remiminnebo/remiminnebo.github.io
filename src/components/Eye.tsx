@@ -2,17 +2,21 @@ import { useEffect, useRef } from 'react';
 import { computeStage, stageView } from '../lib/stage.ts';
 
 /**
- * The eye in the corner: the painted eyeball from the pink M, sat in the print's bottom right square, blinking now and
- * then and winking when a question is cast. Its lids are the M's pink, clipped to the eyeball's own outline, so they
- * close over it like real ones.
+ * The eye in the corner: a filmed eyeball (scripts/build-eye.mjs), sat in the print's bottom right square and masked to
+ * its own circle. At rest it holds its first frame. Now and then it rolls round and back (the film's last 1.7 s); when
+ * an answer has been told it plays the whole film, the pupil breathing before the roll. The film itself loads a few
+ * seconds in, after the first screen has what it needs; the poster stands in until then.
  */
 
 interface EyeProps {
-  /** A question was just cast: wink. */
+  /** An answer was just told: the whole film plays. */
   wink: number;
   /** Hidden while the cut-show has the screen. */
   away: boolean;
 }
+
+// the film: the pupil breathes from the start, the roll begins at frame 84 of 24 fps
+const ROLL_FROM = 84 / 24;
 
 function place(el: HTMLElement) {
   const v = stageView();
@@ -27,6 +31,10 @@ function place(el: HTMLElement) {
 
 export function Eye({ wink, away }: EyeProps) {
   const ref = useRef<HTMLDivElement>(null);
+  const vid = useRef<HTMLVideoElement>(null);
+  const busy = useRef(false);
+  const ready = useRef(false);
+  const roll = useRef<(from: number) => void>(() => {});
 
   useEffect(() => {
     const el = ref.current;
@@ -37,43 +45,64 @@ export function Eye({ wink, away }: EyeProps) {
     return () => window.removeEventListener('resize', fit);
   }, []);
 
-  // a blink: the lids meet and part again; now and then a second one straight after
+  // the film: loaded a few seconds in, then a roll now and then
   useEffect(() => {
-    const el = ref.current;
-    if (!el || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const v = vid.current;
+    if (!v || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    v.muted = true;
     let timer = 0;
-    const blink = (twice: boolean) => {
-      el.classList.remove('is-shut');
-      void el.offsetWidth;
-      el.classList.add('is-shut');
-      timer = window.setTimeout(() => {
-        el.classList.remove('is-shut');
-        if (twice) timer = window.setTimeout(() => blink(false), 170);
-        else next();
-      }, 150);
+    const rest = () => {
+      busy.current = false;
+      v.pause();
+      v.currentTime = 0;
+    };
+    roll.current = (from: number) => {
+      if (!ready.current || busy.current) return;
+      busy.current = true;
+      v.currentTime = from;
+      v.play().catch(rest);
     };
     const next = () => {
-      timer = window.setTimeout(() => blink(Math.random() < 0.22), 2600 + Math.random() * 4400);
+      timer = window.setTimeout(() => {
+        roll.current(ROLL_FROM);
+        next();
+      }, 8000 + Math.random() * 8000);
     };
-    next();
-    return () => window.clearTimeout(timer);
+    const onReady = () => {
+      if (ready.current) return;
+      ready.current = true;
+      next();
+    };
+    v.addEventListener('ended', rest);
+    v.addEventListener('canplaythrough', onReady);
+    const load = window.setTimeout(() => {
+      v.src = `${import.meta.env.BASE_URL}m/eye.mp4`;
+      v.load();
+    }, 2500);
+    return () => {
+      window.clearTimeout(load);
+      window.clearTimeout(timer);
+      v.removeEventListener('ended', rest);
+      v.removeEventListener('canplaythrough', onReady);
+    };
   }, []);
 
-  // the wink: a slower, deliberate close, held a beat
+  // an answer told: the whole film, the pupil breathing, then the roll
   useEffect(() => {
-    const el = ref.current;
-    if (!wink || !el) return;
-    el.classList.add('is-wink');
-    const t = window.setTimeout(() => el.classList.remove('is-wink'), 520);
-    return () => window.clearTimeout(t);
+    if (wink) roll.current(0);
   }, [wink]);
 
   return (
     <div ref={ref} className={`eye ${away ? 'is-away' : ''}`} aria-hidden="true">
-      <div className="eye-ball" style={{ ['--eye' as string]: `url(${import.meta.env.BASE_URL}m/eye.webp)` }}>
-        <span className="eye-lid eye-lid-top" />
-        <span className="eye-lid eye-lid-bottom" />
-      </div>
+      <video
+        ref={vid}
+        className="eye-ball"
+        poster={`${import.meta.env.BASE_URL}m/eye.webp`}
+        muted
+        playsInline
+        preload="auto"
+        disablePictureInPicture
+      />
     </div>
   );
 }
