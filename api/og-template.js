@@ -1,9 +1,10 @@
-// The share card, drawn as the site looks: the photographed sky printed in the house blue, the black box drawn one
-// level deep into it, the paper panel at its far end, and on the panel the living M. A shared conversation's card
-// brings the panel forward, as asking does on the site, and sets the question under a smaller M.
+// The share card, as the site looks: the sky printed as a two-colour riso, the box drawn one step deep into it, the
+// paper panel at its far end, and on the panel the living M. A shared conversation's card brings the panel forward,
+// as asking does on the site, and sets the question under a smaller M.
 //
-// The sky and the box are pre-rendered (scripts/brand.mjs → api/_assets/world-rest.jpg, world-on.jpg), and so is the
-// M (m-hero.png). Text is turned into vector outlines with opentype.js, so the card renders the same on Vercel,
+// The sky, the box and the M are the site itself, rendered in a browser (scripts/capture-cards.mjs) and cut up by
+// scripts/brand.mjs into api/_assets/world-rest.jpg, world-on.jpg and m-hero.png. Text is turned into vector outlines
+// with opentype.js, in the site's display face (Host Grotesk at 800, OFL), so the card renders the same on Vercel,
 // which ships no system fonts.
 
 import fs from 'fs';
@@ -24,47 +25,38 @@ function loadFont(file) {
 
 // Loaded once per warm lambda.
 let FONT;
-const font = () => (FONT ??= loadFont('sans-black.woff'));
+const font = () => (FONT ??= loadFont('display-800.ttf'));
 const ASSETS = {};
 const asset = (file, mime) =>
   (ASSETS[file] ??= `data:${mime};base64,${fs.readFileSync(path.join(ASSET_DIR, file)).toString('base64')}`);
 
 /**
- * The stage, as src/lib/stage.ts lays it out for a window of w × h: the paper border, the print, the mouth of square
- * cells and the panel at rest and asked. Kept in step with that file by hand.
+ * The stage, as src/lib/stage.ts lays it out for a window of w × h: full bleed, one even grid of near-square cells,
+ * the facade one cell deep round the mouth, the walls a little over half a cell deep to the panel, at rest and asked.
+ * Kept in step with that file by hand.
  */
 export function stageFor(w, h) {
-  const border = Math.round(Math.max(10, Math.min(w, h) * 0.022));
-  const pw = w - 2 * border;
-  const ph = h - 2 * border;
-  const margin = Math.max(32, Math.min(pw, ph) * 0.095);
-  const aw = pw - 2 * margin;
-  const ah = ph - 2 * margin;
   const phone = w < 600;
-  let nx;
-  let ny;
-  if (aw >= ah * 0.8) {
-    ny = 4;
-    nx = Math.max(4, Math.round(aw / (ah / ny)));
+  const target = Math.min(w, h) * (phone ? 0.11 : 0.13);
+  let tx;
+  let ty;
+  if (w <= h) {
+    tx = Math.max(5, Math.round(w / target));
+    ty = Math.max(5, Math.round(h / (w / tx)));
   } else {
-    nx = phone ? 2 : 3;
-    ny = Math.max(4, Math.round(ah / (aw / nx)));
+    ty = Math.max(5, Math.round(h / target));
+    tx = Math.max(5, Math.round(w / (h / ty)));
   }
-  const cell = Math.min(aw / nx, ah / ny);
-  const mw = cell * nx;
-  const mh = cell * ny;
-  const short = Math.min(mw, mh);
-  const rest = short * (phone ? 0.1 : 0.16);
-  const on = short * (phone ? 0.05 : 0.08);
+  const cx = w / tx;
+  const cy = h / ty;
+  const mw = (tx - 2) * cx;
+  const mh = (ty - 2) * cy;
+  const depth = Math.min(cx, cy) * 0.55;
+  const on = depth * 0.88;
   const centred = (pw2, ph2) => [(w - pw2) / 2, (h - ph2) / 2, pw2, ph2];
   return {
-    nx,
-    ny,
-    cell,
-    border,
-    print: [border, border, pw, ph],
-    mouth: [(w - mw) / 2, (h - mh) / 2, mw, mh],
-    rest: centred(mw - 2 * rest, mh - 2 * rest),
+    mouth: [cx, cy, mw, mh],
+    rest: centred(mw - 2 * depth, mh - 2 * depth),
     on: centred(mw - 2 * on, mh - 2 * on),
   };
 }
@@ -129,7 +121,7 @@ function wrap(f, str, size, maxWidth, maxLines, tracking) {
 
 /**
  * The card as SVG. With no question: the first screen of the site, the M alone and large on the panel. With one:
- * the panel brought forward, the M above, the question set under it in the heavy display weight.
+ * the panel brought forward, the M above, the question set under it in the display face, as the site sets its words.
  */
 export function buildOgSvg({ question = '' } = {}) {
   const st = stageFor(W, H);
@@ -140,25 +132,27 @@ export function buildOgSvg({ question = '' } = {}) {
   const parts = [`<image href="${world}" x="0" y="0" width="${W}" height="${H}"/>`];
 
   if (!q) {
-    const s = ph * 0.86;
+    const s = ph * 0.884;   // as the M sits on the site's first screen
     parts.push(`<image href="${m}" x="${px + (pw - s) / 2}" y="${py + (ph - s) / 2}" width="${s}" height="${s}"/>`);
   } else {
     const f = font();
-    const s = Math.min(150, ph * 0.38);
-    const top = py + ph * 0.09;
-    parts.push(`<image href="${m}" x="${px + (pw - s) / 2}" y="${top}" width="${s}" height="${s}"/>`);
-    const maxW = pw * 0.84;
-    const room = py + ph - (top + s) - ph * 0.08;
-    let size = 54;
-    let lines = wrap(f, q, size, maxW, 3, -0.03);
-    while (size > 30 && lines.length * size * 1.02 > room) {
+    const TRACK = -0.04;
+    const s = Math.min(150, ph * 0.36);
+    const gap = ph * 0.06;
+    // the question gets what the M and the margins leave; then the M and the words are centred together
+    const maxW = pw * 0.86;
+    const room = ph * 0.88 - s - gap;
+    let size = 58;
+    let lines = wrap(f, q, size, maxW, 3, TRACK);
+    while (size > 30 && lines.length * size * 0.98 > room) {
       size -= 2;
-      lines = wrap(f, q, size, maxW, 3, -0.03);
+      lines = wrap(f, q, size, maxW, 3, TRACK);
     }
-    const lh = size * 1.02;
-    const blockTop = top + s + (room - lines.length * lh) / 2 + ph * 0.04;
+    const lh = size * 0.98;
+    const top = py + (ph - (s + gap + lines.length * lh)) / 2;
+    parts.push(`<image href="${m}" x="${px + (pw - s) / 2}" y="${top}" width="${s}" height="${s}"/>`);
     lines.forEach((line, i) => {
-      parts.push(`<g fill="#1c1b1f">${textCentred(f, line, W / 2, blockTop + (i + 0.8) * lh, size, -0.03)}</g>`);
+      parts.push(`<g fill="#1c1b1f">${textCentred(f, line, W / 2, top + s + gap + (i + 0.78) * lh, size, TRACK)}</g>`);
     });
   }
 

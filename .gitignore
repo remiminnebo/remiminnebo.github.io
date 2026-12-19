@@ -6,3 +6,4 @@ backend/.env
 .vercel
 dist/
 .env*.local
+brand/capture/

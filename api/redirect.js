@@ -26,6 +26,11 @@ function validateHost(req) {
   return Boolean(host && allowedHosts.includes(host));
 }
 
+// Link-preview crawlers (WhatsApp, iMessage, Telegram, Slack, Discord, X, LinkedIn, Facebook...): they read this
+// page's tags and must not be sent on to minnebo.ai, whose static page only carries the default card.
+const PREVIEW_BOT = /facebookexternalhit|facebot|whatsapp|twitterbot|telegrambot|slackbot|discordbot|linkedinbot|skypeuripreview|applebot|pinterest|redditbot|embedly|vkshare|google-inspectiontool|bingbot|iframely|bot\b|crawler|spider|preview/i;
+const CARD_VERSION = '20261219';
+
 export default async function handler(req, res) {
   // Validate Host header first
   if (!validateHost(req)) {
@@ -64,7 +69,10 @@ export default async function handler(req, res) {
   // Always use share ID for OG image to ensure validation and security
   const imagePng = share && uuidRegex.test(share)
     ? `https://minnebo-ai.vercel.app/api/og-image-png?id=${share}`
-    : `https://minnebo.ai/og.jpg`;
+    : `https://minnebo.ai/og.jpg?v=${CARD_VERSION}`;
+  // the page's own address is its canonical one: it is the page that carries this question's card
+  const self = `https://minnebo-ai.vercel.app/api/redirect${share && uuidRegex.test(share) ? `?share=${share}` : ''}`;
+  const bot = PREVIEW_BOT.test(String(req.headers['user-agent'] || ''));
   
   // Set security headers
   res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -88,14 +96,15 @@ export default async function handler(req, res) {
       <meta charset="utf-8" />
       <meta name="viewport" content="width=device-width, initial-scale=1" />
       <title>${escapeHtml(question ? `${question} · minnebo.ai` : 'minnebo.ai')}</title>
-      <link rel="icon" type="image/svg+xml" href="https://minnebo.ai/favicon.svg" />
+      <link rel="icon" type="image/svg+xml" href="https://minnebo.ai/favicon.svg?v=20261219" />
       
       <!-- Open Graph meta tags -->
       <meta property="og:title" content="${escapeHtml(question ? `"${question}"` : 'minnebo.ai')}" />
       <meta property="og:description" content="${escapeHtml(answer ?
         `${answer.substring(0, 160)}${answer.length > 160 ? '…' : ''}` :
         'Cast your question into the flow. The oracle answers.')}" />
-      <meta property="og:url" content="https://minnebo.ai${share && uuidRegex.test(share) ? `/?share=${escapeHtml(share)}` : ''}" />
+      <meta property="og:url" content="${escapeHtml(self)}" />
+      <link rel="canonical" href="${escapeHtml(self)}" />
       <meta property="og:type" content="article" />
       <meta property="og:site_name" content="minnebo.ai" />
       <meta property="og:image" content="${escapeHtml(imagePng)}" />
@@ -113,7 +122,7 @@ export default async function handler(req, res) {
         'Cast your question into the flow. The oracle answers.')}" />
       <meta name="twitter:image" content="${escapeHtml(imagePng)}" />
 
-      <script>
+      ${bot ? '' : `<script>
         // Load the React app with the shared conversation
         window.addEventListener('DOMContentLoaded', function() {
           const params = new URLSearchParams(window.location.search);
@@ -133,7 +142,7 @@ export default async function handler(req, res) {
             window.location.href = 'https://minnebo.ai/';
           }
         });
-      </script>
+      </script>`}
     </head>
     <body>
       <div style="display: grid; place-items: center; height: 100vh; margin: 0; background: #f3efe6; color: #1c1b1f;">
