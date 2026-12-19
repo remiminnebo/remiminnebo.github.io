@@ -5,6 +5,7 @@
    ———————————————————————————————————————————————————————————————————————————————— */
 :root {
   --paper: #f3efe6;      /* the stock; the shader prints the same cream */
+  color-scheme: only light;   /* no forced dark: the paper stays paper */
   --line: #1c1b1f;       /* the black plate */
   --text: #1c1b1f;
   --dim: #66625b;        /* 5.1:1 on the stock */
