@@ -3,8 +3,8 @@
  *
  * The print runs to the window's edge, full bleed. Over it lies one even grid: every cell the same size, near square,
  * across the whole print. The facade is the grid's outer ring, exactly one cell deep on every side, so the cells
- * round the edge match the cells along it. Inside the ring is the mouth, and from the mouth the box's walls run half
- * a cell deep to the panel hung at its far end. Every point on the mouth meets its own point on the panel, and the
+ * round the edge match the cells along it. Inside the ring is the mouth, and from the mouth the box's walls run a
+ * little over half a cell deep to the panel hung at its far end. Every point on the mouth meets its own point on the panel, and the
  * whole drawing is symmetrical about the middle of the window.
  */
 export interface Stage {
@@ -33,7 +33,7 @@ export function computeStage(w: number, h: number): Stage {
   const phone = w < 600;
   // The grid: cells counted along the short side first, then as many along the long side as come closest to square.
   // Phones take smaller cells, so the facade stays a thin ring and the panel keeps room to read.
-  const target = Math.min(pw, ph) * (phone ? 0.11 : 0.15);
+  const target = Math.min(pw, ph) * (phone ? 0.11 : 0.13);
   let tx: number;
   let ty: number;
   if (pw <= ph) {
@@ -49,9 +49,10 @@ export function computeStage(w: number, h: number): Stage {
   const ny = ty - 2;
   const mw = nx * cx;
   const mh = ny * cy;
-  // the walls: half a cell deep; once a question is asked the panel comes forward and they halve again
-  const depth = Math.min(cx, cy) * 0.5;
-  const on = depth * 0.5;
+  // the walls: a little over half a cell deep, so the box reads as a shallow step back from the facade; once a
+  // question is asked the panel comes forward only a touch, so the walls never thin to slivers
+  const depth = Math.min(cx, cy) * 0.55;
+  const on = depth * 0.88;
   return {
     nx,
     ny,
