@@ -75,6 +75,8 @@ function App() {
   // arrives awake.
   const [awake, setAwake] = useState(() => new URLSearchParams(window.location.search).has('share'));
   const [pulse, setPulse] = useState(0);
+  // the main M holds still until the visitor's first keystroke
+  const [typed, setTyped] = useState(false);
   const [asked, setAsked] = useState(0);
   const [toast, setToast] = useState<string | null>(null);
   const [showSnake, setShowSnake] = useState(false);
@@ -111,6 +113,7 @@ function App() {
         if (e.key.length === 1) {
           e.preventDefault();
           setInput(e.key);
+          setTyped(true);
         }
       }
       setPulse((n) => n + 1);
@@ -240,7 +243,8 @@ function App() {
         mood={mood}
       />
 
-      <Stamp mode={emblem} turns={told} pulse={pulse} away={tripping} />
+      <Stamp mode={emblem} turns={told} pulse={pulse} away={tripping} held={!typed} />
+      <Stamp deck="badge" mode={emblem} turns={told} pulse={pulse} away={tripping} />
       <Trip
         play={trip}
         onDone={() => setTripping(false)}
@@ -349,6 +353,7 @@ function App() {
             ready={historyOpen ? Boolean(input.trim()) && past.length > 0 : undefined}
             onChange={(value) => {
               setInput(value);
+              setTyped(true);
               setPulse((p) => p + 1);
             }}
             onSend={() => {

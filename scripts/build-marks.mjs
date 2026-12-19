@@ -11,6 +11,8 @@
 //   node scripts/build-marks.mjs              (the selection in scripts/marks.json → public/m/mark)
 //   MARKS=list.txt OUT=dir node scripts/build-marks.mjs   (any list of names, for trying candidates)
 //   PREVIEW=dir   also writes each cut-out as a transparent PNG there, for contact sheets
+//   DECK=badge node scripts/build-marks.mjs   (the corner badge: scripts/badge.json → public/m/badge, 384 px,
+//                                             counted in src/lib/badge.ts)
 import sharp from 'sharp';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -19,15 +21,16 @@ import os from 'node:os';
 const SRC = process.env.DECK_SRC ?? path.join(os.homedir(), 'git/minnebo-ai');
 const dirs = [SRC, ...fs.readdirSync(SRC, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => path.join(SRC, d.name))];
 const find = (name) => [name, ...dirs.map((d) => path.join(d, name))].find((p) => fs.existsSync(p));
+const BADGE = process.env.DECK === 'badge';
 const names = process.env.MARKS
   ? fs.readFileSync(process.env.MARKS, 'utf8').split('\n').filter(Boolean)
-  : JSON.parse(fs.readFileSync(new URL('./marks.json', import.meta.url)));
-const OUT = process.env.OUT ?? new URL('../public/m/mark/', import.meta.url).pathname;
+  : JSON.parse(fs.readFileSync(new URL(BADGE ? './badge.json' : './marks.json', import.meta.url)));
+const OUT = process.env.OUT ?? new URL(BADGE ? '../public/m/badge/' : '../public/m/mark/', import.meta.url).pathname;
 fs.rmSync(OUT, { recursive: true, force: true });
 fs.mkdirSync(OUT, { recursive: true });
 
 const S = 1024;     // working size
-const FINAL = 768;  // delivered size
+const FINAL = Number(process.env.FINAL ?? (BADGE ? 384 : 768));  // delivered size
 const FRINGE = Math.round(5 * S / 768); // how far in from the background the cut fades its edge
 const FIT = 0.9;    // the M's share of the square: room round it for the morph's flow
 // Pictures on a saturated backdrop (a green card, a blue sky) whose shadow or gradient the colour flood would keep:
@@ -45,9 +48,36 @@ const hsv = (r, g, b) => {
 
 async function cut(file) {
   const keyHue = KEY_HUE.has(path.basename(file));
-  const { data } = await sharp(file).resize(S, S).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+  // a picture that isn't square is set in the middle of a square of its own background, never cropped
+  const edge = await sharp(file).resize(32, 32, { fit: 'fill' }).removeAlpha().raw().toBuffer();
+  const rim = [];
+  for (let i = 0; i < 32; i++) for (const k of [i, 31 * 32 + i, i * 32, i * 32 + 31]) rim.push(k);
+  const [er, eg, eb] = [0, 1, 2].map((c) => rim.map((k) => edge[k * 3 + c]).sort((a, b) => a - b)[rim.length >> 1]);
+  const { data } = await sharp(file)
+    .resize(S, S, { fit: 'contain', background: { r: er, g: eg, b: eb } })
+    .removeAlpha()
+    .raw()
+    .toBuffer({ resolveWithObject: true });
   const n = S * S;
   const px = (i) => [data[i * 3], data[i * 3 + 1], data[i * 3 + 2]];
+
+  // a subject mask made by scripts/lift-subject.swift, when there is one: it knows a cream bell from cream paper
+  if (fs.existsSync(`${file}.mask.png`)) {
+    const mask = await sharp(`${file}.mask.png`)
+      .resize(S, S, { fit: 'contain', background: { r: 0, g: 0, b: 0 } })
+      .greyscale()
+      .raw()
+      .toBuffer();
+    const out = Buffer.alloc(n * 4);
+    for (let i = 0; i < n; i++) {
+      out[i * 4] = data[i * 3]; out[i * 4 + 1] = data[i * 3 + 1]; out[i * 4 + 2] = data[i * 3 + 2];
+      // the mask's soft edge, tightened a little so no paper rides along on it
+      const e = Math.min(1, Math.max(0, (mask[i] / 255 - 0.3) / 0.5));
+      out[i * 4 + 3] = Math.round(e * e * (3 - 2 * e) * 255);
+    }
+    cut.last = 'mask';
+    return fitSquare(out);
+  }
 
   // the background: the median colour of a ring round the edge
   const ring = [];
@@ -124,7 +154,6 @@ async function cut(file) {
     }
   }
   const out = Buffer.alloc(n * 4);
-  let x0 = S, y0 = S, x1 = 0, y1 = 0;
   for (let i = 0; i < n; i++) {
     let a = 0;
     if (!bg[i] && keep[comp[i]]) {
@@ -133,11 +162,21 @@ async function cut(file) {
     }
     out[i * 4] = data[i * 3]; out[i * 4 + 1] = data[i * 3 + 1]; out[i * 4 + 2] = data[i * 3 + 2];
     out[i * 4 + 3] = Math.round(a * 255);
-    if (a > 0.5) { const x = i % S, y = (i / S) | 0; x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+  }
+  cut.last = `T=${T.toFixed(0)}`;
+  return fitSquare(out);
+}
+
+/** Trims a cut-out to its subject and centres it on the delivered square, at the share FIT leaves it. */
+async function fitSquare(out) {
+  const n = S * S;
+  let x0 = S, y0 = S, x1 = 0, y1 = 0;
+  for (let i = 0; i < n; i++) {
+    if (out[i * 4 + 3] > 127) { const x = i % S, y = (i / S) | 0; x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
   }
   if (x1 < x0) return null;
   const w = x1 - x0 + 1, hgt = y1 - y0 + 1;
-  cut.last = `T=${T.toFixed(0)} kept=${((w * hgt) / n * 100).toFixed(0)}%`;
+  cut.last += ` kept=${((w * hgt) / n * 100).toFixed(0)}%`;
   const inner = Math.round(FINAL * FIT);
   const fitted = await sharp(out, { raw: { width: S, height: S, channels: 4 } })
     .extract({ left: x0, top: y0, width: w, height: hgt })
@@ -254,7 +293,13 @@ for (const [i, name] of names.entries()) {
   bytes += size;
   console.log(`${nn} ${cut.last} ${(size / 1e3).toFixed(0)} KB ${name.slice(0, 60)}`);
 }
-if (!process.env.OUT) {
+if (!process.env.OUT && BADGE) {
+  fs.writeFileSync(
+    new URL('../src/lib/badge.ts', import.meta.url),
+    `// Generated by DECK=badge scripts/build-marks.mjs: the corner badge's pictures, cut out, in the order it flows\n` +
+      `// through them (public/m/badge/NN.webp and NN-sdf.webp).\nexport const BADGE_COUNT = ${made};\n`,
+  );
+} else if (!process.env.OUT) {
   fs.writeFileSync(
     new URL('../src/lib/marks.ts', import.meta.url),
     `// Generated by scripts/build-marks.mjs: the M's cut out of their pictures, in the order the emblem goes through them.\n` +
