@@ -65,10 +65,38 @@ export function computeStage(w: number, h: number): Stage {
   };
 }
 
+/**
+ * The space the stage is laid out in. Its height is the browser's small viewport: the window as it is with the
+ * browser's own bars showing. It doesn't shrink when a phone's keyboard opens, and on a phone browser whose address
+ * bar floats over the page it stops short of the bar, so the print's bottom edge is never hidden under it. Below it
+ * is only paper. Measured on every resize and kept, so nothing reads layout per frame.
+ */
+let probe: HTMLDivElement | null = null;
+let view = { w: 0, h: 0 };
+function measure() {
+  if (!probe) {
+    probe = document.createElement('div');
+    probe.setAttribute('aria-hidden', 'true');
+    probe.style.cssText = 'position:fixed;left:0;top:0;width:0;height:100svh;visibility:hidden;pointer-events:none';
+    document.body.appendChild(probe);
+  }
+  const root = document.documentElement;
+  const w = root.clientWidth || window.innerWidth;
+  const full = root.clientHeight || window.innerHeight;
+  const small = probe.offsetHeight;
+  view = { w, h: small > 0 ? Math.min(small, full) : window.innerHeight };
+  return view;
+}
+export function stageView() {
+  return view.w ? view : measure();
+}
+
 /** Size the panel and the border for the current window. Called before the first paint and on every resize. */
 export function applyStage() {
-  const s = computeStage(window.innerWidth, window.innerHeight);
+  const { w, h } = measure();
+  const s = computeStage(w, h);
   const root = document.documentElement.style;
+  root.setProperty('--stage-h', `${h}px`);
   root.setProperty('--panel-w', `${s.panel.w}px`);
   root.setProperty('--panel-h', `${s.panel.h}px`);
   root.setProperty('--panel-w-on', `${s.panel.wOn}px`);

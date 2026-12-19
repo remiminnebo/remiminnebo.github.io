@@ -93,7 +93,7 @@ button {
 .window {
   position: fixed;
   left: 50%;
-  top: 50%;
+  top: calc(var(--stage-h, 100vh) / 2);   /* the middle of the stage, clear of a phone browser's floating bar */
   translate: -50% -50%;
   z-index: 1;
   width: var(--panel-w, 70vw);

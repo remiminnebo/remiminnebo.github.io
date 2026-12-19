@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { computeStage } from '../lib/stage.ts';
+import { computeStage, stageView } from '../lib/stage.ts';
 import type { Mood } from '../lib/mood.ts';
 
 /**
@@ -455,8 +455,8 @@ export function Tunnel({ ink, pulse, asked, travelling, wild, cut, mood }: Tunne
     let dpr = 1;
     const resize = () => {
       dpr = Math.min(window.devicePixelRatio || 1, 2);
-      canvas.width = Math.round(window.innerWidth * dpr);
-      canvas.height = Math.round(window.innerHeight * dpr);
+      canvas.width = Math.round((canvas.clientWidth || window.innerWidth) * dpr);
+      canvas.height = Math.round((canvas.clientHeight || window.innerHeight) * dpr);
       gl.viewport(0, 0, canvas.width, canvas.height);
     };
     resize();
@@ -596,8 +596,10 @@ export function Tunnel({ ink, pulse, asked, travelling, wild, cut, mood }: Tunne
       curInk[1] += (g - curInk[1]) * k;
       curInk[2] += (b - curInk[2]) * k;
 
-      const w = window.innerWidth;
-      const h = window.innerHeight;
+      // the canvas covers the whole window; the stage sits in the part of it the browser leaves clear
+      const w = canvas.width / dpr;
+      const h = canvas.height / dpr;
+      const sv = stageView();
       const win = document.querySelector('.window')?.getBoundingClientRect();
       gl.uniform2f(U.view, w, h);
       gl.uniform1f(U.dpr, dpr);
@@ -605,7 +607,7 @@ export function Tunnel({ ink, pulse, asked, travelling, wild, cut, mood }: Tunne
       // whole device pixels only: a sub-pixel slide re-blends every dot's edge each frame and the screen shimmers
       gl.uniform2f(U.sky, Math.round(skyX * dpr) / dpr, Math.round(skyY * dpr) / dpr);
       gl.uniform1f(U.chain, chain);
-      const st = computeStage(w, h);
+      const st = computeStage(sv.w, sv.h);
       gl.uniform4f(U.mouthR, st.mouth[0], st.mouth[1], st.mouth[2], st.mouth[3]);
       gl.uniform4f(U.print, st.print[0], st.print[1], st.print[2], st.print[3]);
       gl.uniform2f(U.cells, st.nx, st.ny);

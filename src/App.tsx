@@ -173,6 +173,8 @@ function App() {
     if (override === undefined) setInput('');
     setAnswer('');
     setPhase('thinking');
+    // on a touch screen the keyboard goes down as the question is cast, so the cut-show has the whole screen
+    if (window.matchMedia('(pointer: coarse)').matches) (document.activeElement as HTMLElement | null)?.blur?.();
     setAsked((n) => n + 1);
     shareIdRef.current = null;
     // the moment the question is cast, history goes by: the cut-show is the oracle thinking
