@@ -19,6 +19,62 @@ interface GeminiResponse {
   }[];
 }
 
+// Gemini models, tried in order until one starts answering. Pin them by name
+// and check the deprecations page every few months: Google retires models
+// within a year or so of release. gemini-2.5-flash went on 2026-12-01 and
+// since then its calls have been quietly rerouted to gemini-3.5-flash-lite.
+// Lifecycle: https://ai.google.dev/gemini-api/docs/deprecations
+//
+// Measured 2026-12-21: 3.5 Flash-Lite gave its first word in 0.7–1 s, with
+// spikes to 5.6 s, and never failed. 3.1 Flash-Lite was a little less steady.
+// The bigger Flash models (3.6, 3.8) mostly answered 503 "high demand" or hung,
+// so a second try of the main model is the better last resort.
+interface GeminiAttempt {
+  model: string;
+  // Gemini 3+ thinking control. Left out, the model keeps its default, which
+  // for both Flash-Lite models is MINIMAL. (3.8 Flash rejects MINIMAL.)
+  thinkingLevel?: 'MINIMAL' | 'LOW';
+}
+
+const GEMINI_ATTEMPTS: GeminiAttempt[] = [
+  { model: 'gemini-3.5-flash-lite' },
+  { model: 'gemini-3.1-flash-lite', thinkingLevel: 'MINIMAL' }, // shuts down 2027-05-07
+  { model: 'gemini-3.5-flash-lite' },
+];
+// Gemini sends its response headers with the first word, so this is the wait
+// for the first word. Working answers took up to 5.6 s; hung ones never came.
+const GEMINI_ATTEMPT_TIMEOUT_MS = 7000;
+const GEMINI_BUDGET_MS = 13000; // for all attempts, inside the function's 15 s
+
+// Start a streamed answer. The timeout covers only the wait for the first
+// word, so an answer is never cut off once it has started.
+async function requestGemini(attempt: GeminiAttempt, instructions: string, question: string, timeoutMs: number) {
+  const body = {
+    systemInstruction: { parts: [{ text: instructions }] },
+    contents: [{ role: 'user', parts: [{ text: question }] }],
+    generationConfig: {
+      maxOutputTokens: 1024,
+      ...(attempt.thinkingLevel ? { thinkingConfig: { thinkingLevel: attempt.thinkingLevel } } : {}),
+    },
+  };
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${attempt.model}:streamGenerateContent?alt=sse`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        // In a header, not the URL, so the key stays out of request logs.
+        'x-goog-api-key': process.env.GEMINI_API_KEY || '',
+      },
+      body: JSON.stringify(body),
+      signal: controller.signal,
+    });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 // Rate limiting storage with cleanup
 const rateLimits = new Map();
 const RATE_LIMIT_WINDOW = 60000; // 1 minute
@@ -274,15 +330,12 @@ export default async function handler(req: any, res: any) {
       // Sanitize and validate the message
       const sanitizedMessage = sanitizePrompt(message);
       
-      res.setHeader('Content-Type', 'text/plain; charset=utf-8');
-      res.setHeader('Cache-Control', 'no-cache');
-      res.setHeader('Connection', 'keep-alive');
-      res.setHeader('Transfer-Encoding', 'chunked');
-      res.flushHeaders();
-      
       const lengthInstruction = lengthPref === 'short' ? 'Keep it within 1–2 short lines.' : lengthPref === 'long' ? 'Allow 3–6 concise lines if needed.' : 'Keep it concise.';
 
-      const sagePrompt = `Transform any response into the voice of an ancient sage.
+      // The oracle's voices. A closing line goes after the question.
+      const voices: Record<string, { persona: string; closing?: string }> = {
+        zen: {
+          persona: `Transform any response into the voice of an ancient sage.
 
 Guidelines:
 
@@ -304,124 +357,99 @@ Instead of "The answer is Yes": "The path bends gently toward Yes."
 
 Instead of "Ask me a question": "Set your wonder upon the wind, and it will return."
 
-Instead of "Thinking…": "The silence gathers before the word is born."
-
-User question: ${sanitizedMessage}
-
-${lengthInstruction}
-
-Always return the transformed answer in this sage-like style.`;
-      
-      const guidePrompt = `Take the model's normal answer and transform it into the voice of a serene guide or mystic teacher. Responses should feel timeless, poetic, and slightly enigmatic, yet still clear.
+Instead of "Thinking…": "The silence gathers before the word is born."`,
+          closing: 'Always return the transformed answer in this sage-like style.',
+        },
+        guide: {
+          persona: `Take the model's normal answer and transform it into the voice of a serene guide or mystic teacher. Responses should feel timeless, poetic, and slightly enigmatic, yet still clear.
 
 Guidelines:
 - Avoid plain or casual phrases. Replace them with metaphor, flow, or imagery.
 - Keep answers concise, but profound.
 - Use a tone that is calm, patient, and certain.
 - Instead of direct statements like "Yes" or "No," use symbolic or graceful equivalents.
-- Instead of simple advice, phrase it as wisdom.
-
-User question: ${sanitizedMessage}
-
-${lengthInstruction}
-
-Always return the transformed, guru-like version of the answer.`;
-
-      const stoicPrompt = `Answer with the tone of a Stoic philosopher (Marcus Aurelius, Seneca). Be calm, rational, and duty-oriented. Avoid excess poetry.
-
-User question: ${sanitizedMessage}
-
-${lengthInstruction}`;
-
-      const sufiPrompt = `Answer in a gentle, mystical Sufi tone (Rumi). Use metaphors of love, unity, and surrender. Keep it clear and grounded.
-
-User question: ${sanitizedMessage}
-
-${lengthInstruction}`;
-
-      const plainPrompt = `Answer clearly and plainly without flowery language. Be direct, kind, and concise.
-
-User question: ${sanitizedMessage}
-
-${lengthInstruction}`;
-
-      const toneMap: Record<string, string> = {
-        zen: sagePrompt,
-        guide: guidePrompt,
-        stoic: stoicPrompt,
-        sufi: sufiPrompt,
-        plain: plainPrompt
+- Instead of simple advice, phrase it as wisdom.`,
+          closing: 'Always return the transformed, guru-like version of the answer.',
+        },
+        stoic: { persona: 'Answer with the tone of a Stoic philosopher (Marcus Aurelius, Seneca). Be calm, rational, and duty-oriented. Avoid excess poetry.' },
+        sufi: { persona: 'Answer in a gentle, mystical Sufi tone (Rumi). Use metaphors of love, unity, and surrender. Keep it clear and grounded.' },
+        plain: { persona: 'Answer clearly and plainly without flowery language. Be direct, kind, and concise.' },
       };
 
-      const decoratedPrompt = tone && toneMap[tone.toLowerCase()] ? toneMap[tone.toLowerCase()] : (Math.random() < 0.5 ? sagePrompt : guidePrompt);
-      
-      // Stream tokens as they are generated (SSE) so text appears immediately
-      // instead of after the full response. 2.5 Flash's "thinking" budget is
-      // zeroed to cut first-token latency for these short answers.
-      const makeRequest = async (model: string) => {
-        const body: any = {
-          contents: [{ parts: [{ text: decoratedPrompt }] }],
-        };
-        if (model.startsWith('gemini-2.5')) {
-          body.generationConfig = { thinkingConfig: { thinkingBudget: 0 } };
-        }
-        return fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:streamGenerateContent?alt=sse&key=${process.env.GEMINI_API_KEY}`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(body),
-        });
-      };
+      const toneKey = tone?.toLowerCase();
+      const voice = toneKey && Object.prototype.hasOwnProperty.call(voices, toneKey)
+        ? voices[toneKey]
+        : voices[Math.random() < 0.5 ? 'zen' : 'guide'];
+      // The voice goes in as a system instruction and the question as the
+      // asker's own message, which makes the voice harder to talk out of.
+      const instructions = [voice.persona, lengthInstruction, voice.closing].filter(Boolean).join('\n\n');
 
-      let response = await makeRequest('gemini-2.5-flash');
-
-      if (!response.ok) {
-        console.error(`Gemini 2.5 Flash API error (${response.status}):`, await response.text());
-        console.log('Falling back to Gemini 2.0 Flash...');
-        response = await makeRequest('gemini-2.0-flash');
-
-        if (!response.ok) {
-          console.error(`Gemini 2.0 Flash API error (${response.status}):`, await response.text());
-          console.log('Falling back to Gemini 1.5 Flash...');
-          response = await makeRequest('gemini-1.5-flash');
-
-          if (!response.ok) {
-            console.error(`Gemini 1.5 Flash API error (${response.status}):`, await response.text());
-            return res.status(500).end('AI service temporarily unavailable');
+      // Ask each model in turn, and open the stream to the page only once one
+      // answers, so a failure arrives as an error and not as words on the paper.
+      const deadline = Date.now() + GEMINI_BUDGET_MS;
+      let answer: { attempt: GeminiAttempt; response: Response } | null = null;
+      for (const attempt of GEMINI_ATTEMPTS) {
+        const remaining = deadline - Date.now();
+        if (remaining < 1000) break;
+        try {
+          const response = await requestGemini(attempt, instructions, sanitizedMessage, Math.min(GEMINI_ATTEMPT_TIMEOUT_MS, remaining));
+          if (response.ok && response.body) {
+            answer = { attempt, response };
+            break;
           }
+          console.error(`Gemini ${attempt.model} error ${response.status}:`, (await response.text()).slice(0, 500));
+        } catch (err) {
+          console.error(`Gemini ${attempt.model} failed:`, err instanceof Error ? err.name : typeof err);
         }
       }
-
-      // Parse the SSE stream and forward text deltas to the client.
-      const reader = response.body?.getReader();
-      if (!reader) {
-        return res.status(500).end('AI service temporarily unavailable');
+      if (!answer) {
+        return res.status(502).end('AI service temporarily unavailable');
       }
+
+      res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-cache');
+      res.setHeader('Connection', 'keep-alive');
+      res.setHeader('Transfer-Encoding', 'chunked');
+      res.flushHeaders();
+
+      // Parse the SSE stream and forward text deltas to the client as they come.
+      const reader = answer.response.body!.getReader();
       const decoder = new TextDecoder();
       let buffer = '';
       let sent = false;
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
-        let nl: number;
-        while ((nl = buffer.indexOf('\n')) >= 0) {
-          const line = buffer.slice(0, nl).trim();
-          buffer = buffer.slice(nl + 1);
-          if (!line.startsWith('data:')) continue;
-          const payload = line.slice(5).trim();
-          if (!payload || payload === '[DONE]') continue;
-          try {
-            const json = JSON.parse(payload);
-            const text = json.candidates?.[0]?.content?.parts?.map((p: any) => p.text || '').join('') || '';
-            if (text) {
-              res.write(text);
-              sent = true;
+      let modelVersion = '';
+      let usage: Record<string, number> = {};
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          let nl: number;
+          while ((nl = buffer.indexOf('\n')) >= 0) {
+            const line = buffer.slice(0, nl).trim();
+            buffer = buffer.slice(nl + 1);
+            if (!line.startsWith('data:')) continue;
+            const payload = line.slice(5).trim();
+            if (!payload || payload === '[DONE]') continue;
+            try {
+              const json = JSON.parse(payload);
+              if (json.modelVersion) modelVersion = json.modelVersion;
+              if (json.usageMetadata) usage = json.usageMetadata;
+              const text = json.candidates?.[0]?.content?.parts?.map((p: any) => p.text || '').join('') || '';
+              if (text) {
+                res.write(text);
+                sent = true;
+              }
+            } catch {
+              // partial/non-JSON keep-alive line; ignore
             }
-          } catch {
-            // partial/non-JSON keep-alive line; ignore
           }
         }
+      } catch (err) {
+        console.error('Gemini stream broke off:', err instanceof Error ? err.name : typeof err);
       }
+      // Which model really answered, and its token use, for the Vercel logs.
+      console.log(`Answered by ${answer.attempt.model} as ${modelVersion || '?'}: ${usage.promptTokenCount ?? '?'} in, ${usage.candidatesTokenCount ?? '?'} out, ${usage.thoughtsTokenCount ?? 0} thinking`);
       if (!sent) res.write('No response generated.');
       res.end();
       
