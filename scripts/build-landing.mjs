@@ -1,4 +1,4 @@
-// Builds the first screen's picture (public/m/landing.webp) from ~/git/minnebo-ai/extra/landing-boulevard.webp:
+// Builds the first screen's picture (public/m/landing.avif, and landing.webp for browsers without AVIF) from ~/git/minnebo-ai/extra/landing-boulevard.webp:
 // the pink M on the palm boulevard, with its writing taken out. The street sign's letters are painted over in the
 // plate's own blue and MINNEBO is painted on it instead, in white, a little uneven, like the rest of the picture;
 // the signature in the bottom right corner is covered with a patch of the asphalt beside it, feathered in.
@@ -80,8 +80,12 @@ const letters = await sharp(big.data, { raw: { width: bw, height: bh, channels: 
   .png()
   .toBuffer();
 
-await sharp(data, { raw: { width: W, height: info.height, channels: 3 } })
+// flattened once, then written twice: AVIF for the page (half the bytes, it's what the first screen waits for on a
+// slow line) and WebP for browsers without AVIF
+const flat = await sharp(data, { raw: { width: W, height: info.height, channels: 3 } })
   .composite([{ input: letters, left: box.x, top: box.y }])
-  .webp({ quality: 84, smartSubsample: true })
-  .toFile(OUT);
-console.log(`landing.webp ${W}x${info.height}`);
+  .png()
+  .toBuffer();
+await sharp(flat).webp({ quality: 84, smartSubsample: true }).toFile(OUT);
+await sharp(flat).avif({ quality: 45, effort: 6 }).toFile(OUT.replace(/\.webp$/, '.avif'));
+console.log(`landing.webp + landing.avif ${W}x${info.height}`);

@@ -4,6 +4,10 @@ import '@fontsource-variable/host-grotesk/wght.css';
 import './styles/global.css';
 import App from './App.tsx';
 import { applyStage } from './lib/stage.ts';
+import { expect } from './lib/ready.ts';
+
+// the loader stays until the app is mounted and the sky is in the print (App adds the painting on a first visit)
+expect('app', 'sky');
 
 // size the panel to the stage before the first paint, and keep it fitted
 applyStage();

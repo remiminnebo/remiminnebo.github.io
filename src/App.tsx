@@ -20,6 +20,7 @@ import { SnakeGame } from './components/SnakeGame.tsx';
 import { Stamp } from './components/Stamp.tsx';
 import { Eye } from './components/Eye.tsx';
 import { Confetti } from './components/Confetti.tsx';
+import { arrived, expect } from './lib/ready.ts';
 import { Trip } from './components/Trip.tsx';
 import { moodOf } from './lib/mood.ts';
 
@@ -90,7 +91,12 @@ function App() {
   // arrives awake.
   const [awake, setAwake] = useState(() => new URLSearchParams(window.location.search).has('share'));
   // the first screen's picture: mounted until its dissolve has finished
-  const [picture, setPicture] = useState(() => !awake);
+  const [picture, setPicture] = useState(() => {
+    // the first screen counts as there only once its painting is, or for a shared link the M (the loader waits)
+    if (!awake) expect('picture');
+    else expect('mark');
+    return !awake;
+  });
   const [pulse, setPulse] = useState(0);
   // the main M holds still until the visitor's first keystroke
   const [typed, setTyped] = useState(false);
@@ -99,6 +105,9 @@ function App() {
   const [showSnake, setShowSnake] = useState(false);
   const shareIdRef = useRef<string | null>(null);
   const history = useHistory();
+
+  // mounted: one of the things the loader waits for
+  useEffect(() => arrived('app'), []);
 
   // Load a shared conversation from ?share=<uuid>
   useEffect(() => {
@@ -276,7 +285,16 @@ function App() {
             className={`landing-picture ${awake ? 'is-gone' : ''}`}
             onTransitionEnd={(e) => e.target === e.currentTarget && awake && setPicture(false)}
           >
-            <img src={`${import.meta.env.BASE_URL}m/landing.webp`} alt="" decoding="async" />
+            <picture>
+              <source srcSet={`${import.meta.env.BASE_URL}m/landing.avif`} type="image/avif" />
+              <img
+                src={`${import.meta.env.BASE_URL}m/landing.webp`}
+                alt=""
+                decoding="async"
+                onLoad={(e) => e.currentTarget.decode().then(() => arrived('picture'), () => arrived('picture'))}
+                onError={() => arrived('picture')}
+              />
+            </picture>
             <Confetti />
           </div>
         )}

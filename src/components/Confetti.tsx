@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { afterFirstScreen } from '../lib/ready.ts';
 
 /**
  * The first screen's confetti, set free. The painting arrives still; once the plate (the painting with the sky's
@@ -58,7 +59,8 @@ export function Confetti() {
     let dead = false;
     let cleanup = () => {};
 
-    Promise.all([
+    // the sheets come after the first screen is there, so they don't hold it up on a slow line
+    const wait = afterFirstScreen(() => Promise.all([
       load(`${BASE}m/landing-plate.webp`),
       load(`${BASE}m/confetti.webp`),
       fetch(`${BASE}m/confetti.json`).then((r) => r.json() as Promise<Sheet>),
@@ -128,10 +130,11 @@ export function Confetti() {
       cleanup = () => ro.disconnect();
     }).catch(() => {
       // without the plate or the sheet the painting simply stays still
-    });
+    }));
 
     return () => {
       dead = true;
+      wait();
       cancelAnimationFrame(raf);
       cleanup();
     };

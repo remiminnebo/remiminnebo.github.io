@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { computeStage, stageView } from '../lib/stage.ts';
+import { arrived } from '../lib/ready.ts';
 import type { Mood } from '../lib/mood.ts';
 
 /**
@@ -392,6 +393,7 @@ export function Tunnel({ ink, pulse, asked, travelling, mood }: TunnelProps) {
     if (!canvas) return;
     const gl = canvas.getContext('webgl2', { antialias: false, alpha: false });
     if (!gl) {
+      arrived('sky');
       document.documentElement.classList.add('no-print');
       return;
     }
@@ -446,7 +448,8 @@ export function Tunnel({ ink, pulse, asked, travelling, mood }: TunnelProps) {
       gl.generateMipmap(gl.TEXTURE_2D);
       gl.activeTexture(gl.TEXTURE0);
       gl.uniform2f(U.skyTexSize, skyIm.naturalWidth, skyIm.naturalHeight);
-    }, () => {});
+      arrived('sky');
+    }, () => arrived('sky'));
     gl.uniform3f(U.line, 0.035, 0.075, 0.11);   // a blue-black ink, not a flat black
 
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
