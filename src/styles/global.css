@@ -478,6 +478,32 @@ button {
   transition: opacity var(--lift, 240ms) cubic-bezier(0.2, 0, 0, 1);
 }
 
+/* While it plays the film takes the pointer: a click or tap anywhere on it skips (Trip.tsx). The lift lets go. */
+.trip.is-on { pointer-events: auto; }
+.trip.is-gone { pointer-events: none; }
+
+/* The way out of the reel: the page's one interactive word, cream on the film, in the corner where the head's words
+   sit. It comes up once the reel fills the print and goes the moment the way back starts. */
+.trip-skip {
+  position: fixed;
+  top: calc(env(safe-area-inset-top, 0px) + var(--pad));
+  right: calc(env(safe-area-inset-right, 0px) + var(--pad));
+  z-index: 21;
+  color: rgb(from var(--paper) r g b / 0.9);
+  /* the film can be bright anywhere: a soft shade under the word keeps it legible on any frame */
+  text-shadow: 0 0 14px rgb(0 0 0 / 0.6), 0 1px 2px rgb(0 0 0 / 0.5);
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.16s ease, visibility 0s linear 0.16s, color 0.2s ease, text-decoration-color 0.2s ease;
+}
+.trip-skip.is-up {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 0.4s ease, visibility 0s, color 0.2s ease, text-decoration-color 0.2s ease;
+}
+.trip-skip:hover, .trip-skip:focus-visible { color: var(--paper); text-decoration-color: currentColor; }
+.trip-skip:focus-visible { outline-color: var(--paper); }
+
 /* ————— the answer, told in pieces ————— */
 /* The story stands where the greeting stood: the question small at the top, one piece of the answer at a time
    set big at the foot of the sheet, each cutting in over the last. */
