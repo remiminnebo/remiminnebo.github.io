@@ -31,8 +31,20 @@ const rooms = (n: number) => `${WORDS[n] ?? n} ${n === 1 ? 'room' : 'rooms'}`;
  * The ways down: the wheel, a finger drawn up the glass, Page Down or the arrow, or the word "deeper". Up: the same
  * the other way, or "up", or "oracle" to go back to the top in one go. While the oracle is thinking (locked), the
  * hole waits.
+ *
+ * Typing anywhere down the hole is a question for the oracle: the keys go to `onType` and the hole climbs back to
+ * the top, so what was typed is waiting in the field when the sheet is home.
  */
-export function Hole({ locked, onAway }: { locked: boolean; onAway: (away: boolean) => void }) {
+export function Hole({
+  locked,
+  onAway,
+  onType,
+}: {
+  locked: boolean;
+  onAway: (away: boolean) => void;
+  /** A key typed while away from the oracle's sheet: a character, or 'Backspace'. */
+  onType: (key: string) => void;
+}) {
   // which room the near plate is in (the far one is the next); and the room you are resting in, when you are
   const [near, setNear] = useState(0);
   const [resting, setResting] = useState<number | null>(0);
@@ -41,6 +53,10 @@ export function Hole({ locked, onAway }: { locked: boolean; onAway: (away: boole
   lockedRef.current = locked;
   const awayRef = useRef(onAway);
   awayRef.current = onAway;
+  const typeRef = useRef(onType);
+  typeRef.current = onType;
+  // whether the sheet is away right now, for the keys
+  const isAwayRef = useRef(false);
 
   // ---- The frame: both plates and the oracle's sheet, on the walls the print draws -----------------------------
   useEffect(() => {
@@ -112,6 +128,7 @@ export function Hole({ locked, onAway }: { locked: boolean; onAway: (away: boole
           }
         }
         const isAway = !home;
+        isAwayRef.current = isAway;
         if (isAway !== away) {
           away = isAway;
           awayRef.current(away);
@@ -168,8 +185,21 @@ export function Hole({ locked, onAway }: { locked: boolean; onAway: (away: boole
       finger = null;
       hold(false);
     };
+    let climbing = false;
+    const onFocus = (e: FocusEvent) => {
+      if (typing(e.target)) climbing = false;
+    };
     const onKey = (e: KeyboardEvent) => {
       if (lockedRef.current || e.metaKey || e.ctrlKey || e.altKey) return;
+      // Down the hole the sheet is out of reach (inert), so typing would go nowhere: send it to the field and climb.
+      // Keys keep going there while it climbs, until the field has the caret, so a quick typist loses nothing.
+      if ((isAwayRef.current || climbing) && !typing(e.target) && (e.key.length === 1 || e.key === 'Backspace')) {
+        e.preventDefault();
+        climbing = true;
+        go(0);
+        typeRef.current(e.key);
+        return;
+      }
       // The oracle's field holds focus on arrival; an empty field has no use for the page keys, so they still fall.
       const page = e.key === 'PageDown' || e.key === 'PageUp';
       if (typing(e.target) && !(page && !(e.target as HTMLTextAreaElement).value)) return;
@@ -186,7 +216,9 @@ export function Hole({ locked, onAway }: { locked: boolean; onAway: (away: boole
     window.addEventListener('pointerup', onUp, { passive: true });
     window.addEventListener('pointercancel', onUp, { passive: true });
     window.addEventListener('keydown', onKey);
+    window.addEventListener('focusin', onFocus);
     return () => {
+      window.removeEventListener('focusin', onFocus);
       window.removeEventListener('wheel', onWheel);
       window.removeEventListener('pointerdown', onDown);
       window.removeEventListener('pointermove', onMove);
