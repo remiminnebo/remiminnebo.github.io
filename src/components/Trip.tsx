@@ -16,6 +16,10 @@ export const tripPlate = (i: number) => `${BASE}${(HISTORY[i] ?? HISTORY[0])?.id
  *
  * Film only: every shot moves. The next run is chosen and its clips buffered ahead, in the background, so every cut
  * is instant; a clip that isn't buffered when the run starts sits that run out.
+ *
+ * It can be cut short: typing (the next question pushes it away, and the key lands in the field), the word "skip"
+ * in the corner once the reel fills the print, a click or tap anywhere on the film, or Esc. Skipping doesn't stop it
+ * dead: the way back starts at once, from the shot that is up.
  */
 
 const MOMENTS = 14;
@@ -150,6 +154,9 @@ interface TripProps {
 export function Trip({ play, onDone }: TripProps) {
   const root = useRef<HTMLDivElement>(null);
   const stage = useRef<HTMLDivElement>(null);
+  const word = useRef<HTMLButtonElement>(null);
+  // cuts the reel short while it plays: the word, a click on the film, Esc
+  const skip = useRef<(() => void) | null>(null);
   const next = useRef<Shot[] | null>(null);
   const done = useRef(onDone);
   done.current = onDone;
@@ -190,9 +197,29 @@ export function Trip({ play, onDone }: TripProps) {
     const run = next.current ?? [];
     next.current = null;
     const finish = (picture: number | null) => {
+      skip.current = null;
       done.current(picture);
       prepare();
     };
+    // skipped before the reel was up (Esc while it buffers): it is let go unplayed
+    let wanted = false;
+    skip.current = () => {
+      wanted = true;
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (!skip.current || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        skip.current();
+        return;
+      }
+      // typing the next question pushes the reel away; the key itself still goes into the field
+      if (e.key.length !== 1 && e.key !== 'Backspace' && e.key !== 'Enter') return;
+      const field = document.querySelector<HTMLTextAreaElement>('.window-foot textarea');
+      if (field && document.activeElement !== field) field.focus();
+      skip.current();
+    };
+    window.addEventListener('keydown', onKey);
     // asked early, before the reel has arrived: it waits a beat for it rather than skip
     const t0 = performance.now();
     let poll = 0;
@@ -206,7 +233,7 @@ export function Trip({ play, onDone }: TripProps) {
       stop = start(ready);
     };
     const start = (shots: Shot[]): (() => void) | null => {
-    if (reduced || !el || !box || shots.length < 3) {
+    if (wanted || reduced || !el || !box || shots.length < 3) {
       finish(shots.length ? shots[shots.length - 1].index : null);
       return null;
     }
@@ -259,7 +286,9 @@ export function Trip({ play, onDone }: TripProps) {
       raf = requestAnimationFrame(step);
     };
     const seed = Math.random() * 10;
+    const key = word.current;
     let up: HTMLElement | null = null;
+    let shown = 0;
 
     // Each shot melts into the next: the new one rises through the old over the dissolve, a breath of light
     // passing through as it does, and only then is the old one let go. Every shot is still and full frame; nothing
@@ -274,6 +303,7 @@ export function Trip({ play, onDone }: TripProps) {
         media.play().catch(() => {});
       }
       up = media;
+      shown = k;
       if (prev) {
         at(DISSOLVE + 20, () => {
           prev.classList.remove('is-up');
@@ -288,7 +318,9 @@ export function Trip({ play, onDone }: TripProps) {
     el.classList.add('is-on');
     const holds = shots.map(() => BEAT);
     cut(0);
-    // the drop spreads from the M, its edge rough while it is small and smoothing as it reaches the print's edge
+    // the drop spreads from the M, its edge rough while it is small and smoothing as it reaches the print's edge;
+    // once it fills the print the reel can be skipped, and a skip asked for while it was spreading is taken then
+    let opened = false;
     trace(
       OPEN,
       (k, s) => {
@@ -297,6 +329,9 @@ export function Trip({ play, onDone }: TripProps) {
       },
       () => {
         el.style.clipPath = 'none';
+        opened = true;
+        if (wanted) skip.current?.();
+        else key?.classList.add('is-up');
       },
     );
 
@@ -305,37 +340,12 @@ export function Trip({ play, onDone }: TripProps) {
       at(t, () => cut(k));
       t += holds[k];
     }
-    // The way back, in one breath. The last moment keeps running as the frame draws in to the white panel's own
-    // rectangle, and its picture washes into the panel's paper on the way. Before it lands the answer and the M are
-    // handed back underneath, and the paper lifts off them: no stop, no wait.
     const paper = el.querySelector<HTMLElement>('.trip-paper');
     const wear = Array.from(el.querySelectorAll<HTMLElement>('.trip-vignette, .trip-light, .trip-grain'));
-    at(t, () => {
-      const outer = [0, 0, field.width, field.height];
-      const inner = [inPanel[3], inPanel[0], field.width - inPanel[1], field.height - inPanel[2]];
-      let handed = false;
-      trace(
-        SETTLE,
-        (k) => {
-          el.style.clipPath = settlePath(outer, inner, k, seed);
-          const w = smooth(clamp01((k - 0.18) / 0.6));
-          if (paper) paper.style.opacity = w.toFixed(3);
-          for (const n of wear) n.style.opacity = (1 - w).toFixed(3);
-          if (!handed && k >= HAND) {
-            handed = true;
-            done.current(shots[shots.length - 1].index);
-          }
-        },
-        () => {
-          el.style.setProperty('--lift', `${LIFT}ms`);
-          el.style.transition = ''; // the opening set it to none; the lift is a transition
-          el.classList.add('is-gone');
-        },
-      );
-    });
-    t += SETTLE + LIFT + 40;
     const tidy = () => {
       cancelAnimationFrame(raf);
+      skip.current = null;
+      key?.classList.remove('is-up');
       el.classList.remove('is-on', 'is-gone');
       el.style.transition = 'none';
       if (paper) paper.style.opacity = '';
@@ -349,10 +359,62 @@ export function Trip({ play, onDone }: TripProps) {
         m.remove();
       }
     };
-    at(t, () => {
-      tidy();
-      prepare();
-    });
+    // The way back, in one breath. The last moment keeps running as the frame draws in to the white panel's own
+    // rectangle, and its picture washes into the panel's paper on the way. Before it lands the answer and the M are
+    // handed back underneath, and the paper lifts off them: no stop, no wait. A skip starts it early, from the shot
+    // that is up.
+    let back = false;
+    const wayBack = () => {
+      if (back) return;
+      back = true;
+      key?.classList.remove('is-up');
+      const outer = [0, 0, field.width, field.height];
+      const inner = [inPanel[3], inPanel[0], field.width - inPanel[1], field.height - inPanel[2]];
+      let handed = false;
+      trace(
+        SETTLE,
+        (k) => {
+          el.style.clipPath = settlePath(outer, inner, k, seed);
+          const w = smooth(clamp01((k - 0.18) / 0.6));
+          if (paper) paper.style.opacity = w.toFixed(3);
+          for (const n of wear) n.style.opacity = (1 - w).toFixed(3);
+          if (!handed && k >= HAND) {
+            handed = true;
+            skip.current = null;
+            done.current(shots[shown].index);
+          }
+        },
+        () => {
+          el.style.setProperty('--lift', `${LIFT}ms`);
+          el.style.transition = ''; // the opening set it to none; the lift is a transition
+          el.classList.add('is-gone');
+        },
+      );
+      at(SETTLE + LIFT + 40, () => {
+        tidy();
+        prepare();
+      });
+    };
+    at(t, wayBack);
+    skip.current = () => {
+      if (back) return;
+      if (!opened) {
+        wanted = true;
+        return;
+      }
+      // the cuts still to come are dropped; the shot that is up keeps running into the way back, and the ones
+      // under it are let go once it has melted in
+      timers.forEach((x) => window.clearTimeout(x));
+      timers.length = 0;
+      at(DISSOLVE + 20, () => {
+        for (const m of layers) {
+          if (m === up) continue;
+          m.classList.remove('is-up');
+          if (m instanceof HTMLVideoElement) m.pause();
+        }
+      });
+      wayBack();
+    };
     return () => {
       timers.forEach((x) => window.clearTimeout(x));
       tidy();
@@ -361,18 +423,25 @@ export function Trip({ play, onDone }: TripProps) {
     begin();
     return () => {
       window.clearTimeout(poll);
+      window.removeEventListener('keydown', onKey);
+      skip.current = null;
       stop?.();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [play]);
 
   return (
-    <div className="trip" ref={root} aria-hidden="true">
-      <div className="trip-frame" ref={stage} />
-      <div className="trip-vignette" />
-      <div className="trip-light" />
-      <div className="trip-grain" />
-      <div className="trip-paper" />
-    </div>
+    <>
+      <div className="trip" ref={root} aria-hidden="true" onClick={() => skip.current?.()}>
+        <div className="trip-frame" ref={stage} />
+        <div className="trip-vignette" />
+        <div className="trip-light" />
+        <div className="trip-grain" />
+        <div className="trip-paper" />
+      </div>
+      <button type="button" className="word trip-skip" ref={word} aria-label="Skip to the answer" onClick={() => skip.current?.()}>
+        skip
+      </button>
+    </>
   );
 }
