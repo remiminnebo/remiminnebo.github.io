@@ -3,12 +3,13 @@ import { renderMarkdown } from '../lib/markdown.ts';
 import { holdFor, piecesOf } from '../lib/pieces.ts';
 import type { Tone } from '../lib/api.ts';
 
-/** The voices, in the order the seal passes through them. The oracle's own comes first. */
-const VOICES: { tone: Tone; label: string }[] = [
-  { tone: 'zen', label: 'the oracle' },
-  { tone: 'stoic', label: 'a stoic' },
-  { tone: 'sufi', label: 'a mystic' },
-  { tone: 'plain', label: 'plainly' },
+/** The voices, in the order the answer passes through them. The oracle's own comes first. `signed` is how an
+ *  answer in that voice is signed; `ask` is the plain words for asking that voice instead. */
+const VOICES: { tone: Tone; signed: string; ask: string }[] = [
+  { tone: 'zen', signed: 'the oracle', ask: 'ask the oracle' },
+  { tone: 'stoic', signed: 'a stoic', ask: 'ask a stoic' },
+  { tone: 'sufi', signed: 'a mystic', ask: 'ask a mystic' },
+  { tone: 'plain', signed: 'said plainly', ask: 'say it plainly' },
 ];
 
 interface AnswerViewProps {
@@ -19,8 +20,6 @@ interface AnswerViewProps {
   streaming: boolean;
   /** Who spoke this answer. */
   voice: Tone;
-  /** Something is being typed in the field: the pill belongs to the field then, not to the seal. */
-  typing: boolean;
   onShare: () => Promise<string | null>;
   /** Hear the same question again, in the next voice. */
   onEcho: (tone: Tone) => void;
@@ -42,7 +41,6 @@ export function AnswerView({
   waiting,
   streaming,
   voice,
-  typing,
   onShare,
   onEcho,
   onCopied,
@@ -146,22 +144,27 @@ export function AnswerView({
 
   return (
     <div className="answer">
-      <p className="asked">{question}</p>
       <div className="emblem-stage emblem-stage-top" />
-      <div className="answer-body" tabIndex={0} dangerouslySetInnerHTML={{ __html: renderMarkdown(answer) }} />
-      <div className="tray">
-        {/* the seal: who spoke. Touched, it says who would speak next; pressed, it asks them. */}
-        <button
-          className={`word seal ${typing ? 'on' : 'pill'}`}
-          onClick={() => onEcho(next.tone)}
-          aria-label={`Spoken by ${VOICES[at].label}. Hear it as ${next.label}`}
-        >
-          <span className="seal-now">{VOICES[at].label}</span>
-          <span className="seal-next" aria-hidden="true">→ {next.label}</span>
-        </button>
-        <button className="word" onClick={share}>
-          share
-        </button>
+      {/* one column: what was asked, the answer, and what can be done with it, all on the same left edge */}
+      <div className="answer-col">
+        <p className="asked">{question}</p>
+        <div className="answer-body" tabIndex={0} dangerouslySetInnerHTML={{ __html: renderMarkdown(answer) }} />
+        <div className="tray">
+          {/* who spoke: a signature, not a button */}
+          <span className="signed">— {VOICES[at].signed}</span>
+          <span className="tray-acts">
+            <button
+              className="word"
+              onClick={() => onEcho(next.tone)}
+              title={`The same question, answered by ${next.signed}`}
+            >
+              {next.ask}
+            </button>
+            <button className="word" onClick={share}>
+              share
+            </button>
+          </span>
+        </div>
       </div>
     </div>
   );

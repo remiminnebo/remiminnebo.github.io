@@ -13,6 +13,8 @@ import { afterFirstScreen } from '../lib/ready.ts';
  * - it breathes, a slow swell, and every few seconds it twitches: a quick squash and spring back.
  * - when an answer is asked for, or it comes back from the cut-show, it rolls round and back (the film's last 1.7 s);
  *   left alone it rolls now and then too.
+ * - it can be poked: hover and the pupil opens to you; click and it flinches, rolls, and takes you to the oracle's
+ *   field (back up the hole first, if you are down it).
  * The film loads a few seconds in; the poster stands in until then. Reduced motion: a still eye.
  */
 
@@ -21,6 +23,8 @@ interface EyeProps {
   wink: number;
   /** Hidden while the cut-show has the screen. */
   away: boolean;
+  /** The eye was clicked. */
+  onPoke: () => void;
 }
 
 // the film: the roll begins at frame 84 of 24 fps
@@ -43,12 +47,13 @@ function place(el: HTMLElement) {
 
 const f = (n: number) => n.toFixed(3);
 
-export function Eye({ wink, away }: EyeProps) {
-  const ref = useRef<HTMLDivElement>(null);
+export function Eye({ wink, away, onPoke }: EyeProps) {
+  const ref = useRef<HTMLButtonElement>(null);
   const look = useRef<HTMLDivElement>(null);
   const vid = useRef<HTMLVideoElement>(null);
   const pupil = useRef<HTMLSpanElement>(null);
   const cueRef = useRef<() => void>(() => {});
+  const pokeRef = useRef<() => void>(() => {});
   const wasAway = useRef(away);
 
   useEffect(() => {
@@ -204,6 +209,15 @@ export function Eye({ wink, away }: EyeProps) {
       surge = 1;
       later(roll, 700);
     };
+    // poked: a flinch, the pupil flares, and a roll right away
+    let hover = 0;
+    pokeRef.current = () => {
+      surge = 1.2;
+      twitch();
+      later(roll, 180);
+    };
+    el.addEventListener('pointerenter', () => (hover = 1));
+    el.addEventListener('pointerleave', () => (hover = 0));
     const rolls = () =>
       later(() => {
         if (performance.now() - typingAt > 4000) roll();
@@ -234,7 +248,7 @@ export function Eye({ wink, away }: EyeProps) {
       const typing = Math.max(0, 1 - (now - typingAt) / 2200);
       surge *= 0.985;
       const target =
-        1 + 0.06 + 0.04 * Math.sin(now / 900) * Math.sin(now / 2300) + near * 0.28 + typing * 0.3 + surge * 0.5;
+        1 + 0.06 + 0.04 * Math.sin(now / 900) * Math.sin(now / 2300) + near * 0.28 + typing * 0.3 + surge * 0.5 + hover * 0.35;
       p += (target - p) * 0.06;
       pu.style.transform = `translate(-50%, -50%) scale(${f(p)})`;
       raf = requestAnimationFrame(frame);
@@ -267,7 +281,18 @@ export function Eye({ wink, away }: EyeProps) {
   }, [away]);
 
   return (
-    <div ref={ref} className={`eye ${away ? 'is-away' : ''}`} aria-hidden="true">
+    <button
+      ref={ref}
+      type="button"
+      className={`eye ${away ? 'is-away' : ''}`}
+      aria-label="Ask the oracle"
+      title="Ask the oracle"
+      tabIndex={away ? -1 : 0}
+      onClick={() => {
+        pokeRef.current();
+        onPoke();
+      }}
+    >
       <div className="eye-ball">
         <div ref={look} className="eye-look">
           <video
@@ -282,6 +307,6 @@ export function Eye({ wink, away }: EyeProps) {
           <span ref={pupil} className="eye-pupil" />
         </div>
       </div>
-    </div>
+    </button>
   );
 }

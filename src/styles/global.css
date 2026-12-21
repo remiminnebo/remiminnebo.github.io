@@ -319,11 +319,18 @@ button {
   position: fixed;
   z-index: 3;
   aspect-ratio: 1;
-  pointer-events: none;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
   filter: drop-shadow(0 2px 3px rgb(10 20 40 / 0.35));
-  transition: opacity 0.4s var(--ease);
+  transition: opacity 0.4s var(--ease), transform 0.35s var(--ease), filter 0.35s var(--ease);
 }
-.eye.is-away { opacity: 0; }
+.eye:hover, .eye:focus-visible { transform: scale(1.08); filter: drop-shadow(0 4px 8px rgb(10 20 40 / 0.45)); }
+.eye:active { transform: scale(0.94); transition-duration: 0.08s; }
+.eye:focus-visible { outline: var(--rule) solid var(--line); outline-offset: 3px; }
+.eye.is-away { opacity: 0; pointer-events: none; }
 .eye-ball {
   position: absolute;
   inset: 0;
@@ -535,7 +542,7 @@ button {
   overflow: hidden;
 }
 .story .asked { padding-right: 64px; }
-.answer .asked { width: 100%; max-width: 62ch; margin: 0 auto var(--s2); }
+.answer .asked { max-width: none; margin: 0 0 var(--s2); }
 
 /* the empty middle of the sheet, left for the emblem */
 .story-stage { flex: 1; min-height: 0; margin: var(--s2) 0; }
@@ -618,11 +625,17 @@ button {
   animation: blink 1s steps(2) infinite;
 }
 
-/* under the answer, one line: the seal of the voice that spoke on the left, share on the right */
-.tray {
+/* the settled answer's one column. Set in the answer's own size, so 62ch is the answer's width for the question
+   and the tray too, and all three share one left edge */
+.answer-col {
   width: 100%;
   max-width: 62ch;
-  font-size: clamp(17px, 1.35vw, 19.5px);   /* the answer's own size, so 62ch is the answer's width */
+  font-size: clamp(17px, 1.35vw, 19.5px);
+}
+
+/* under the answer, one line: who spoke on the left, what you can do with it on the right */
+.tray {
+  width: 100%;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -642,7 +655,7 @@ button {
   left: 0;
   right: 0;
   bottom: 100%;
-  height: var(--s5);
+  height: var(--s3);   /* no taller than the gap above the tray, so a short answer's last line is never faded */
   background: linear-gradient(to bottom, rgb(from var(--paper) r g b / 0), var(--paper));
   pointer-events: none;
 }
@@ -652,10 +665,15 @@ button {
   mask-image: linear-gradient(to bottom, transparent 0, #000 var(--s3));
 }
 
-/* the seal shows who spoke; touched, who would speak next */
-.seal .seal-next { display: none; }
-.seal:hover .seal-now, .seal:focus-visible .seal-now { display: none; }
-.seal:hover .seal-next, .seal:focus-visible .seal-next { display: inline; }
+/* who spoke, signed like a letter: quiet, not a control */
+.signed {
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  color: var(--faint);
+  white-space: nowrap;
+}
+.tray-acts { display: flex; align-items: center; gap: var(--s3); }
 
 .challenge-card input {
   min-width: 0;

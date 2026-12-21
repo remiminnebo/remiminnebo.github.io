@@ -24,6 +24,7 @@ import { arrived, expect } from './lib/ready.ts';
 import { Trip } from './components/Trip.tsx';
 import { moodOf } from './lib/mood.ts';
 import { Hole } from './components/Hole.tsx';
+import { go } from './lib/hole.ts';
 import { go as goDown } from './lib/hole.ts';
 
 /** The one ink the sky is printed in. Mirrors --ink in global.css. */
@@ -107,6 +108,8 @@ function App() {
   const [showSnake, setShowSnake] = useState(false);
   // somewhere down the hole behind the sheet (Hole.tsx): the emblem stays home
   const [deep, setDeep] = useState(false);
+  // something was typed down the hole: the field takes the caret once the sheet is home
+  const typedAway = useRef(false);
   const shareIdRef = useRef<string | null>(null);
   const history = useHistory();
 
@@ -165,6 +168,19 @@ function App() {
     field.focus();
     field.setSelectionRange(field.value.length, field.value.length);
   }, [awake]);
+
+  useEffect(() => {
+    if (deep || !typedAway.current) return;
+    typedAway.current = false;
+    // a beat later: the sheet has only just stopped being inert, and focus is refused until that has settled
+    const t = window.setTimeout(() => {
+      const field = document.querySelector<HTMLTextAreaElement>('.window-foot textarea');
+      if (!field) return;
+      field.focus();
+      field.setSelectionRange(field.value.length, field.value.length);
+    }, 60);
+    return () => window.clearTimeout(t);
+  }, [deep]);
 
   const flash = (message: string) => {
     setToast(message);
@@ -274,12 +290,38 @@ function App() {
       />
 
       <Stamp mode={emblem} turns={told} pulse={pulse} away={tripping || deep} held={!typed} />
-      <Eye wink={story} away={tripping} />
+      <Eye
+        wink={story}
+        away={tripping}
+        onPoke={() => {
+          // the eye always leads back to the oracle's field: up the hole if you are down it, awake if asleep
+          if (!awake) return; // the landing's own listener wakes the page on this click
+          if (deep) {
+            typedAway.current = true;
+            go(0);
+            return;
+          }
+          setHistoryOpen(false);
+          const field = document.querySelector<HTMLTextAreaElement>('.window-foot textarea');
+          field?.focus();
+          field?.setSelectionRange(field.value.length, field.value.length);
+        }}
+      />
       <Trip
         play={trip}
         onDone={() => setTripping(false)}
       />
-      <Hole locked={tripping || phase === 'thinking'} onAway={setDeep} />
+      <Hole
+        locked={tripping || phase === 'thinking'}
+        onAway={setDeep}
+        onType={(key) => {
+          if (!awake) return; // the landing's own listener wakes the page with this key
+          setInput((v) => (key === 'Backspace' ? v.slice(0, -1) : v + key));
+          setTyped(true);
+          setPulse((p) => p + 1);
+          typedAway.current = true;
+        }}
+      />
 
       {/* The panel at the far end of the tunnel. The tunnel fits itself to this box every frame. */}
       <main className={`window ${active ? 'is-active' : ''} ${awake ? '' : 'is-landing'}`} aria-label="minnebo.ai">
@@ -386,7 +428,6 @@ function App() {
                 return id ? `https://minnebo-ai.vercel.app/api/redirect?share=${id}` : null;
               }}
               voice={voice}
-              typing={Boolean(input.trim())}
               paused={tripping}
               onEcho={(tone) => handleSend(question, { tone })}
               onCopied={flash}
