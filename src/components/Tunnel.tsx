@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { computeStage, stageView } from '../lib/stage.ts';
 import { arrived } from '../lib/ready.ts';
 import type { Mood } from '../lib/mood.ts';
+import { camera, listen, opened, roomAt, step } from '../lib/hole.ts';
 
 /**
  * The printed world: one full-window shader.
@@ -47,6 +48,18 @@ uniform vec3 uInk;      // the sky's riso ink
 uniform vec3 uPaper;
 uniform vec3 uLine;     // the drawing ink
 uniform vec4 uRip[8];   // keystroke shockwaves: origin x, y (CSS px), age (s), strength (negative: an eraser)
+// The hole behind the oracle (src/lib/hole.ts): the room the camera is in, and the room behind its far wall.
+uniform vec4 uWallB;    // the far wall of the room behind, in that room's own frame (the window, at rest)
+uniform vec2 uCamC;     // the camera, falling through this room's far wall: a point p on screen is the point
+uniform vec2 uCamZ;     //   c + (p - c) * z of this room
+uniform vec2 uCamA;     // the room behind lies in this one's far wall at a * x + b
+uniform vec2 uCamB;
+uniform float uOpen;    // how much of this room's far wall has given way, 0 to 1
+uniform vec3 uPaleA;    // the two riso plates this room is printed with: the pale one laid flat, the deep one screened
+uniform vec3 uDeepA;
+uniform vec3 uPaleB;    // and the room behind's
+uniform vec3 uDeepB;
+uniform float uHome;    // 1 in the oracle's own room: the keystrokes, the chain and the kaleidoscope are its alone
 
 float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 
@@ -177,6 +190,146 @@ float rectEdge(vec2 p, vec2 a, vec2 b) {
   return abs(max(dm.x, dm.y));
 }
 
+bool inRect(vec2 p, vec4 r) { return p.x > r.x && p.y > r.y && p.x < r.x + r.z && p.y < r.y + r.w; }
+
+// A pen line in a room's own frame: as ink(), with the distance and the width in the room's px, s screen px each, so
+// a line keeps its weight in the room (nearer, it is broader) and its edge stays one device pixel soft on screen.
+float inkIn(float dist, float width, float s) { return ink(dist * s, width * s); }
+
+// The pen's drawing of one room: the facade, the box and the far wall's edge, at P, a point of the room's own frame
+// (CSS px of the window at rest), Pd the same point as the keystrokes' wave has pushed it. s: screen px per px of
+// the frame just now. wall: the room's far wall. chainOn: its facade's blocks step round the ring. edgeOn: the
+// print's own edge is drawn (not for the room seen through a wall: there the wall's edge is that line). Gives how
+// much ink, and how far the chain has carried the sky's blocks here.
+float drawing(vec2 P, vec2 Pd, vec4 wall, float s, float chainOn, float edgeOn, out vec2 chainStep) {
+  const float W = 3.0;     // the pen: every bar the same weight, the dividers, the mouth and the print's edge alike
+  const float WM = W;      // the mouth's rule and the print's edge
+
+  // Rects: the mouth (M) and the far wall (R).
+  vec2 m0 = uMouthR.xy, m1 = uMouthR.xy + uMouthR.zw;
+  float e0x = uPrint.x, e0y = uPrint.y, e1x = uPrint.x + uPrint.z, e1y = uPrint.y + uPrint.w;
+  vec2 r0 = wall.xy, r1 = wall.xy + wall.zw;
+  vec2 cellSize = (m1 - m0) / uCells;   // near-square cells: the facade's grid runs on into the box, one to one
+
+  float line = 0.0;
+  bool inFacade = Pd.x < m0.x || Pd.y < m0.y || Pd.x > m1.x || Pd.y > m1.y;
+  // which strip of the facade this is, and which way its blocks travel round the ring (none in the corners)
+  bool across = Pd.x >= m0.x && Pd.x <= m1.x, down = Pd.y >= m0.y && Pd.y <= m1.y;
+  vec2 chainSide = !inFacade ? vec2(0.0)
+    : across ? vec2(Pd.y < m0.y ? 1.0 : -1.0, 0.0)
+    : down ? vec2(0.0, Pd.x > m1.x ? 1.0 : -1.0)
+    : vec2(0.0);
+  float chain = uChain * chainOn;
+  chainStep = chainSide * chain * cellSize;    // CSS px: each block carries its piece of sky with it
+
+  if (inFacade) {
+    // The facade: a flat grid. At rest its square cells are the mouth's own, so it runs on into the box one to
+    // one. Now and then its blocks step one place round the ring, clockwise, like the links of a chain: each strip
+    // slides along itself, the leading block slips into the corner and a new one comes out of the corner behind;
+    // the corners hold still.
+    vec2 g = (Pd - m0) / cellSize - uFacadeShift - chainStep / cellSize;
+    vec2 d = abs(fract(g + 0.5) - 0.5) * cellSize;
+    // Each strip ends at its corner block's fixed edge. A block's line sliding up to that edge (or away from it) is
+    // drawn as the edge itself until the two are a full lane apart: one line, never two side by side.
+    float merge = W + 8.0;
+    if (chainSide.x != 0.0) {
+      float de = min(abs(Pd.x - m0.x), abs(Pd.x - m1.x));
+      float s0 = abs(fract(-uFacadeShift.x - chainStep.x / cellSize.x + 0.5) - 0.5) * cellSize.x;
+      float s1 = abs(fract((m1.x - m0.x) / cellSize.x - uFacadeShift.x - chainStep.x / cellSize.x + 0.5) - 0.5) * cellSize.x;
+      bool nearEdge = (abs(Pd.x - m0.x) < merge && s0 < merge) || (abs(Pd.x - m1.x) < merge && s1 < merge);
+      if (nearEdge) d.x = 1e9;
+      d.x = min(d.x, de);
+    }
+    if (chainSide.y != 0.0) {
+      float de = min(abs(Pd.y - m0.y), abs(Pd.y - m1.y));
+      float s0 = abs(fract(-uFacadeShift.y - chainStep.y / cellSize.y + 0.5) - 0.5) * cellSize.y;
+      float s1 = abs(fract((m1.y - m0.y) / cellSize.y - uFacadeShift.y - chainStep.y / cellSize.y + 0.5) - 0.5) * cellSize.y;
+      bool nearEdge = (abs(Pd.y - m0.y) < merge && s0 < merge) || (abs(Pd.y - m1.y) < merge && s1 < merge);
+      if (nearEdge) d.y = 1e9;
+      d.y = min(d.y, de);
+    }
+    // full bleed: the grid's own lines along the window's edge are not drawn, so no half line frames the sheet
+    if (min(P.x - e0x, e1x - P.x) < W) d.x = 1e9;
+    if (min(P.y - e0y, e1y - P.y) < W) d.y = 1e9;
+    float dg = min(d.x, d.y);
+    line = inkIn(dg + penEdge(Pd), W, s);
+  } else {
+    float dmin = boxDist(Pd, m0, m1, r0, r1, uCells, uWarpA, uWarpB);
+    line = inkIn(dmin + penEdge(Pd), W, s);
+  }
+
+  // The mouth: the rule where the facade turns into the box, the same weight as every divider.
+  float dmo = rectEdge(Pd, m0, m1);
+  line = max(line, inkIn(dmo + penEdge(Pd), WM, s));
+  // The far wall's own edge, the same pen again. It sits just outside the paper, tucked a little under it, so the
+  // whole weight shows and no sky slips between line and sheet; it is fixed to the wall, not the wave, so it hugs
+  // the paper as the panel moves.
+  float dpw = rectEdge(P, r0 - (W * 0.5 - 0.8), r1 + (W * 0.5 - 0.8));
+  line = max(line, inkIn(dpw + penEdge(P), W + 1.6, s));
+  // The print's edge: one rule round the stage, just inside it, so the grid's outer row is closed on every side.
+  // Beyond it (under a phone's status bar and floating bar) the sky runs on, bare of lines.
+  vec2 e0 = uPrint.xy, e1 = uPrint.xy + uPrint.zw;
+  bool outside = P.x < e0.x || P.y < e0.y || P.x > e1.x || P.y > e1.y;
+  if (outside) line = 0.0;
+  if (edgeOn > 0.5) line = max(line, inkIn(rectEdge(P, e0 + W * 0.5, e1 - W * 0.5) + penEdge(P), W, s));
+  return line;
+}
+
+// The sky, printed as a two-colour riso on cream stock, at P in a room's own frame, in that room's two plates. The
+// photograph only says where the sky is blue and where the clouds are; the print does the rest. A pale plate is laid
+// flat wherever there is sky, its edge breaking into grit where it thins into cloud; over it a deeper plate runs
+// through a fine 45-degree screen whose dots meet into diagonal ribs at full tone, the twill of denim, a hair out of
+// register. The clouds are the bare stock, touched by the screen's last small dots. Everything is laid in the sheet's
+// own frame, so it all travels with the sky. shift: how far the wave and the chain push the sheet here. home: the
+// oracle's room, where the kaleidoscope can open. flood: a keystroke's ink.
+vec3 printed(vec2 P, vec2 shift, vec3 PALE, vec3 DEEP, float home, float flood) {
+  bool photo = uSkyTexSize.x > 0.0;
+  vec2 cover = photoCover();
+  float pan = photo ? photoPan(cover) : 0.0;
+  vec2 q = (photo ? P + vec2(pan, 0.0) : P + uSky) - shift;
+  vec3 raw = photo ? skyPhoto(P - shift, cover, pan) : skyColor(q, P.y / uView.y);
+  float pitchScale = 1.0;
+  float dusk = 0.0;
+  float kal = uKal * home;
+  // A strong answer folds the sky into a kaleidoscope about the panel: the same sheet, mirrored round and round.
+  if (kal > 0.001) {
+    vec2 c = uWin.xy + uWin.zw * 0.5;
+    vec2 d = P - shift - c;
+    float r = length(d);
+    float a = atan(d.y, d.x);
+    float n = uKalMode < 0.5 ? 8.0 : (uKalMode < 1.5 ? 5.0 : 6.0);
+    if (uKalMode > 1.5) a += r * 0.003 + uTime * 0.06;          // flux: the folds twist into a slow spiral
+    float seg = 6.2831853 / n;
+    a = abs(mod(a, seg) - seg * 0.5);
+    vec2 f = vec2(cos(a), sin(a)) * r;
+    // sampled finer than the open sky, so every wedge holds whole clouds and the mirrors have something to meet
+    vec3 kc = photo ? skyPhoto(c + f * 1.3, cover, pan) : skyColor(f * 2.4 + uSky * 0.7, 0.35);
+    raw = mix(raw, kc, kal);
+    if (uKalMode > 0.5 && uKalMode < 1.5) dusk = kal;            // deep: the same sky, inked heavier
+    if (uKalMode < 0.5) pitchScale = 1.0 + 1.3 * kal;          // bloom: the screen opens into big soft dots
+  }
+  // how much open sky is here, 0 (cloud) to 1 (clear blue): a clear sky is blue, a cloud is not
+  float sk = smoothstep(0.10, 0.42, raw.b - raw.r);
+  // a keystroke's ring floods the sheet with ink as it passes, or for a deletion wipes it back to bare stock
+  sk = flood > 0.0 ? mix(sk, 1.0, clamp(flood * 0.9, 0.0, 0.9)) : sk * (1.0 - clamp(-flood * 0.9, 0.0, 0.9));
+
+  const vec3 STOCK = vec3(0.913, 0.886, 0.835);   // the clouds: bare cream stock
+  // the pale plate: solid in the open sky, breaking into grit where it thins
+  float grit = hash(floor(q / 1.2));
+  float pale = smoothstep(grit - 0.12, grit + 0.12, sk * 1.25 - 0.08);
+  // the screened plate: heavier and lighter in broad patches as a hand-inked drum prints, and streaked along the
+  // ribs with slubs, the way denim's yarn is never quite even
+  float mott = 0.65 * noise(q * 0.004 + 3.0) + 0.35 * noise(q * 0.028 + 7.0);
+  float slub = noise(vec2(dot(q, vec2(0.7071, 0.7071)) * 0.6, dot(q, vec2(-0.7071, 0.7071)) * 0.025) + 9.0);
+  float k = smoothstep(0.04, 1.0, sk) * mix(0.30, 0.74, mott) * (0.88 + 0.24 * slub);
+  k = min(1.0, k + 0.3 * dusk * sk);
+  float dotv = twillDot((q + vec2(0.6, -0.4)) * uDpr, k, pitchScale);
+  vec3 col = mix(STOCK, PALE, pale);
+  col *= mix(vec3(1.0), DEEP, dotv);
+  if (dusk > 0.0) col *= mix(vec3(1.0), vec3(0.62, 0.66, 0.8), dusk * 0.7);
+  return col;
+}
+
 void main() {
   vec2 dev = vec2(gl_FragCoord.x, uView.y * uDpr - gl_FragCoord.y);
   vec2 p = dev / uDpr;                                    // CSS px, y down
@@ -199,131 +352,34 @@ void main() {
     flood += sign(r.w) * wave;
   }
 
-  // The drawing rides the same wave: struck, the whole box shudders, every line keeping its even weight.
-  vec2 pDraw = p - bend * 0.55;
+  // The room the camera is in. At rest it is the window, point for point; falling through its far wall, it grows
+  // about the one point the fall leaves where it is, until the wall is the whole window.
+  vec2 P = uCamC + (p - uCamC) * uCamZ;
+  float sA = inversesqrt(uCamZ.x * uCamZ.y);           // screen px per px of the room
+  vec2 bendP = bend * uCamZ;
+  // The drawing rides the keystrokes' wave: struck, the whole box shudders, every line keeping its even weight.
+  vec2 chainA;
+  float line = drawing(P, P - bendP * 0.55, uWin, sA, uHome, 1.0, chainA);
 
-  // Every line is exact geometry, measured in CSS px: one even weight, nothing estimated from neighbouring
-  // pixels, so no edge can jitter or crawl.
-  const float W = 3.0;     // the pen: every bar the same weight, the dividers, the mouth and the print's edge alike
-  const float WM = W;      // the mouth's rule and the print's edge
-
-  // Rects: the mouth (M) and the panel at the far end (R), the same shape about the same centre (stage.ts).
-  vec2 m0 = uMouthR.xy, m1 = uMouthR.xy + uMouthR.zw;
-  float e0x = uPrint.x, e0y = uPrint.y, e1x = uPrint.x + uPrint.z, e1y = uPrint.y + uPrint.w;
-  vec2 r0 = uWin.xy, r1 = uWin.xy + uWin.zw;
-  vec2 cellSize = (m1 - m0) / uCells;   // near-square cells: the facade's grid runs on into the box, one to one
-
-  float line = 0.0;
-  bool inFacade = pDraw.x < m0.x || pDraw.y < m0.y || pDraw.x > m1.x || pDraw.y > m1.y;
-  // which strip of the facade this is, and which way its blocks travel round the ring (none in the corners)
-  bool across = pDraw.x >= m0.x && pDraw.x <= m1.x, down = pDraw.y >= m0.y && pDraw.y <= m1.y;
-  vec2 chainSide = !inFacade ? vec2(0.0)
-    : across ? vec2(pDraw.y < m0.y ? 1.0 : -1.0, 0.0)
-    : down ? vec2(0.0, pDraw.x > m1.x ? 1.0 : -1.0)
-    : vec2(0.0);
-  vec2 chainStep = chainSide * uChain * cellSize;    // CSS px: each block carries its piece of sky with it
-
-  if (inFacade) {
-    // The facade: a flat grid. At rest its square cells are the mouth's own, so it runs on into the box one to
-    // one; switched, it is cut to another size and shifted, and no longer lines up. Now and then its blocks step
-    // one place round the ring, clockwise, like the links of a chain: each strip slides along itself, the leading
-    // block slips into the corner and a new one comes out of the corner behind; the corners hold still.
-    vec2 g = (pDraw - m0) / cellSize - uFacadeShift - chainStep / cellSize;
-    vec2 d = abs(fract(g + 0.5) - 0.5) * cellSize;
-    // Each strip ends at its corner block's fixed edge. A block's line sliding up to that edge (or away from it) is
-    // drawn as the edge itself until the two are a full lane apart: one line, never two side by side.
-    float merge = W + 8.0;
-    if (chainSide.x != 0.0) {
-      float de = min(abs(pDraw.x - m0.x), abs(pDraw.x - m1.x));
-      // how far the nearest sliding line is from each end's fixed edge
-      float s0 = abs(fract(-uFacadeShift.x - chainStep.x / cellSize.x + 0.5) - 0.5) * cellSize.x;
-      float s1 = abs(fract((m1.x - m0.x) / cellSize.x - uFacadeShift.x - chainStep.x / cellSize.x + 0.5) - 0.5) * cellSize.x;
-      bool nearEdge = (abs(pDraw.x - m0.x) < merge && s0 < merge) || (abs(pDraw.x - m1.x) < merge && s1 < merge);
-      if (nearEdge) d.x = 1e9;
-      d.x = min(d.x, de);
+  vec3 col;
+  if (inRect(P, uWin)) {
+    // Its far wall is paper (where the oracle's sheet or a moment hangs). Falling through it, the paper gives way in
+    // a screen of holes, and through them is the room behind: the same drawing again, printed in its own inks, with
+    // its own far wall, still paper, further back.
+    col = uPaper;
+    if (uOpen > 0.0) {
+      vec2 Q = (P - uCamB) / uCamA;
+      float sB = sA * sqrt(uCamA.x * uCamA.y);
+      vec2 chainB;
+      float lineB = drawing(Q, Q, uWallB, sB, 0.0, 0.0, chainB);
+      vec3 back = inRect(Q, uWallB) ? uPaper : printed(Q, vec2(0.0), uPaleB, uDeepB, 0.0, 0.0);
+      back = mix(back, uLine, lineB);
+      float holes = uOpen > 0.995 ? 1.0 : twillDot(dev, uOpen, 2.6);
+      col = mix(col, back, holes);
     }
-    if (chainSide.y != 0.0) {
-      float de = min(abs(pDraw.y - m0.y), abs(pDraw.y - m1.y));
-      float s0 = abs(fract(-uFacadeShift.y - chainStep.y / cellSize.y + 0.5) - 0.5) * cellSize.y;
-      float s1 = abs(fract((m1.y - m0.y) / cellSize.y - uFacadeShift.y - chainStep.y / cellSize.y + 0.5) - 0.5) * cellSize.y;
-      bool nearEdge = (abs(pDraw.y - m0.y) < merge && s0 < merge) || (abs(pDraw.y - m1.y) < merge && s1 < merge);
-      if (nearEdge) d.y = 1e9;
-      d.y = min(d.y, de);
-    }
-    // full bleed: the grid's own lines along the window's edge are not drawn, so no half line frames the sheet
-    if (min(p.x - e0x, e1x - p.x) < W) d.x = 1e9;
-    if (min(p.y - e0y, e1y - p.y) < W) d.y = 1e9;
-    float dg = min(d.x, d.y);
-    line = ink(dg + penEdge(pDraw), W);
   } else {
-    float dmin = boxDist(pDraw, m0, m1, r0, r1, uCells, uWarpA, uWarpB);
-    line = ink(dmin + penEdge(pDraw), W);
+    col = printed(P, bendP + chainA, uPaleA, uDeepA, uHome, flood);
   }
-
-  // The mouth: the rule where the facade turns into the box, the same weight as every divider.
-  float dmo = rectEdge(pDraw, m0, m1);
-  line = max(line, ink(dmo + penEdge(pDraw), WM));
-  // The panel's own edge, the same pen again. It sits just outside the paper, tucked a little under it, so the
-  // whole weight shows and no sky slips between line and sheet; it is fixed to the panel, not the wave, so it hugs
-  // the paper as the panel moves.
-  float dpw = rectEdge(p, r0 - (W * 0.5 - 0.8), r1 + (W * 0.5 - 0.8));
-  line = max(line, ink(dpw + penEdge(p), W + 1.6));
-  // The print's edge: one rule round the stage, just inside it, so the grid's outer row is closed on every side.
-  // Beyond it (under a phone's status bar and floating bar) the sky runs on, bare of lines.
-  vec2 e0 = uPrint.xy, e1 = uPrint.xy + uPrint.zw;
-  bool outside = p.x < e0.x || p.y < e0.y || p.x > e1.x || p.y > e1.y;
-  if (outside) line = 0.0;
-  line = max(line, ink(rectEdge(p, e0 + W * 0.5, e1 - W * 0.5) + penEdge(p), W));
-  // The sky, printed as a two-colour riso on cream stock. The photograph only says where the sky is blue and where
-  // the clouds are; the print does the rest. A pale blue is laid flat wherever there is sky, its edge breaking into
-  // grit where it thins into cloud; over it a deeper blue runs through a fine 45-degree screen whose dots meet into
-  // diagonal ribs at full tone, the twill of denim, a hair out of register. The clouds are the bare stock, touched by
-  // the screen's last small dots. Everything is laid in the sheet's own frame, so it all travels with the sky.
-  bool photo = uSkyTexSize.x > 0.0;
-  vec2 cover = photoCover();
-  float pan = photo ? photoPan(cover) : 0.0;
-  vec2 q = (photo ? p + vec2(pan, 0.0) : p + uSky) - bend - chainStep;
-  vec3 raw = photo ? skyPhoto(p - bend - chainStep, cover, pan) : skyColor(q, p.y / uView.y);
-  float pitchScale = 1.0;
-  float dusk = 0.0;
-  // A strong answer folds the sky into a kaleidoscope about the panel: the same sheet, mirrored round and round.
-  if (uKal > 0.001) {
-    vec2 c = uWin.xy + uWin.zw * 0.5;
-    vec2 d = p - bend - c;
-    float r = length(d);
-    float a = atan(d.y, d.x);
-    float n = uKalMode < 0.5 ? 8.0 : (uKalMode < 1.5 ? 5.0 : 6.0);
-    if (uKalMode > 1.5) a += r * 0.003 + uTime * 0.06;          // flux: the folds twist into a slow spiral
-    float seg = 6.2831853 / n;
-    a = abs(mod(a, seg) - seg * 0.5);
-    vec2 f = vec2(cos(a), sin(a)) * r;
-    // sampled finer than the open sky, so every wedge holds whole clouds and the mirrors have something to meet
-    vec3 kc = photo ? skyPhoto(c + f * 1.3, cover, pan) : skyColor(f * 2.4 + uSky * 0.7, 0.35);
-    raw = mix(raw, kc, uKal);
-    if (uKalMode > 0.5 && uKalMode < 1.5) dusk = uKal;            // deep: the same sky, inked heavier
-    if (uKalMode < 0.5) pitchScale = 1.0 + 1.3 * uKal;          // bloom: the screen opens into big soft dots
-  }
-  // how much open sky is here, 0 (cloud) to 1 (clear blue): a clear sky is blue, a cloud is not
-  float sk = smoothstep(0.10, 0.42, raw.b - raw.r);
-  // a keystroke's ring floods the sheet with ink as it passes, or for a deletion wipes it back to bare stock
-  sk = flood > 0.0 ? mix(sk, 1.0, clamp(flood * 0.9, 0.0, 0.9)) : sk * (1.0 - clamp(-flood * 0.9, 0.0, 0.9));
-
-  const vec3 STOCK = vec3(0.913, 0.886, 0.835);   // the clouds: bare cream stock
-  const vec3 PALE = vec3(0.655, 0.820, 0.910);    // the pale blue plate, laid flat
-  const vec3 DEEP = vec3(0.400, 0.600, 0.720);    // the screened blue, overprinted (multiplied) like riso ink
-  // the pale plate: solid in the open sky, breaking into grit where it thins
-  float grit = hash(floor(q / 1.2));
-  float pale = smoothstep(grit - 0.12, grit + 0.12, sk * 1.25 - 0.08);
-  // the screened plate: heavier and lighter in broad patches as a hand-inked drum prints, and streaked along the
-  // ribs with slubs, the way denim's yarn is never quite even
-  float mott = 0.65 * noise(q * 0.004 + 3.0) + 0.35 * noise(q * 0.028 + 7.0);
-  float slub = noise(vec2(dot(q, vec2(0.7071, 0.7071)) * 0.6, dot(q, vec2(-0.7071, 0.7071)) * 0.025) + 9.0);
-  float k = smoothstep(0.04, 1.0, sk) * mix(0.30, 0.74, mott) * (0.88 + 0.24 * slub);
-  k = min(1.0, k + 0.3 * dusk * sk);
-  float dotv = twillDot((q + vec2(0.6, -0.4)) * uDpr, k, pitchScale);
-  vec3 col = mix(STOCK, PALE, pale);
-  col *= mix(vec3(1.0), DEEP, dotv);
-  if (dusk > 0.0) col *= mix(vec3(1.0), vec3(0.62, 0.66, 0.8), dusk * 0.7);
 
   // Patina, fixed to the sheet: a quiet grain, and the faintest broad fading of an old print.
   col *= 1.0 + (hash(floor(p)) - 0.5) * 0.04;
@@ -423,6 +479,8 @@ export function Tunnel({ ink, pulse, asked, travelling, mood }: TunnelProps) {
       flowOn: u('uFlowOn'), kal: u('uKal'), kalMode: u('uKalMode'), skyTex: u('uSkyTex'), skyTexSize: u('uSkyTexSize'),
       warpA: u('uWarpA'), warpB: u('uWarpB'), facadeShift: u('uFacadeShift'), chain: u('uChain'),
       win: u('uWin'), ink: u('uInk'), paper: u('uPaper'), line: u('uLine'), rip: u('uRip'),
+      wallB: u('uWallB'), camC: u('uCamC'), camZ: u('uCamZ'), camA: u('uCamA'), camB: u('uCamB'), open: u('uOpen'),
+      paleA: u('uPaleA'), deepA: u('uDeepA'), paleB: u('uPaleB'), deepB: u('uDeepB'), home: u('uHome'),
     };
     gl.uniform3f(U.paper, 0.953, 0.937, 0.902);
 
@@ -522,11 +580,20 @@ export function Tunnel({ ink, pulse, asked, travelling, mood }: TunnelProps) {
         rips[i * 4 + 2] += dt;
         if (rips[i * 4 + 2] > 2.2) rips[i * 4 + 3] = 0;
       }
-      // the panel on its spring: knocked back, it overshoots towards you and settles
+      // Where in the hole behind the oracle the camera is (src/lib/hole.ts): the room it is in, and how far through
+      // that room's far wall. Home is the oracle's room, at rest: only there is the panel the oracle's live sheet.
+      const sv = stageView();
+      const cam = camera(step(now), sv);
+      const roomA = roomAt(cam.n);
+      const roomB = roomAt(cam.n + 1);
+      const home = !roomA.moment && cam.t === 0;
+
+      // the panel on its spring: knocked back, it overshoots towards you and settles (at home only: away from it,
+      // the plates' frames place the sheet, Hole.tsx)
       depthV += (-210 * depth - 13 * depthV) * dt;
       depth = Math.max(-0.05, Math.min(0.09, depth + depthV * dt));
       const el = panel();
-      if (el) el.style.transform = Math.abs(depth) < 1e-4 && Math.abs(depthV) < 1e-3 ? '' : `scale(${1 - depth})`;
+      if (el && home) el.style.transform = Math.abs(depth) < 1e-4 && Math.abs(depthV) < 1e-3 ? '' : `scale(${1 - depth})`;
 
       // speed eases toward its target; a question kicks it hard and it settles back
       boostRef.current *= Math.exp(-dt / 0.7);
@@ -560,8 +627,7 @@ export function Tunnel({ ink, pulse, asked, travelling, mood }: TunnelProps) {
       // the canvas covers the whole window; the stage sits in the part of it the browser leaves clear
       const w = canvas.width / dpr;
       const h = canvas.height / dpr;
-      const sv = stageView();
-      const win = document.querySelector('.window')?.getBoundingClientRect();
+      const win = home ? document.querySelector('.window')?.getBoundingClientRect() : null;
       gl.uniform2f(U.view, w, h);
       gl.uniform1f(U.dpr, dpr);
       gl.uniform1f(U.time, (now - start) / 1000);
@@ -579,7 +645,18 @@ export function Tunnel({ ink, pulse, asked, travelling, mood }: TunnelProps) {
       gl.uniform1f(U.kal, reduced ? (m ? 1 : 0) : kal);
       gl.uniform1f(U.kalMode, kalMode);
       if (win) gl.uniform4f(U.win, win.left, win.top, win.width, win.height);
-      else gl.uniform4f(U.win, w / 2 - 1, h / 2 - 1, 2, 2);
+      else gl.uniform4f(U.win, cam.wallA[0], cam.wallA[1], cam.wallA[2], cam.wallA[3]);
+      gl.uniform4f(U.wallB, cam.wallB[0], cam.wallB[1], cam.wallB[2], cam.wallB[3]);
+      gl.uniform2f(U.camC, cam.c[0], cam.c[1]);
+      gl.uniform2f(U.camZ, cam.z[0], cam.z[1]);
+      gl.uniform2f(U.camA, cam.a[0], cam.a[1]);
+      gl.uniform2f(U.camB, cam.b[0], cam.b[1]);
+      gl.uniform1f(U.open, cam.t > 0 ? opened(cam.t) : 0);
+      gl.uniform3f(U.paleA, roomA.pale[0], roomA.pale[1], roomA.pale[2]);
+      gl.uniform3f(U.deepA, roomA.deep[0], roomA.deep[1], roomA.deep[2]);
+      gl.uniform3f(U.paleB, roomB.pale[0], roomB.pale[1], roomB.pale[2]);
+      gl.uniform3f(U.deepB, roomB.deep[0], roomB.deep[1], roomB.deep[2]);
+      gl.uniform1f(U.home, roomA.moment ? 0 : 1);
       gl.uniform3f(U.ink, curInk[0], curInk[1], curInk[2]);
       gl.uniform4fv(U.rip, rips);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -595,6 +672,7 @@ export function Tunnel({ ink, pulse, asked, travelling, mood }: TunnelProps) {
       const el = document.querySelector('.window');
       if (el) ro.observe(el);
       window.addEventListener('resize', reprint);
+      const offHole = listen(reprint);
       const inkTimer = window.setInterval(() => {
         const [r, g, b] = rgb(inkRef.current);
         if (Math.abs(r - curInk[0]) + Math.abs(g - curInk[1]) + Math.abs(b - curInk[2]) > 0.01) {
@@ -604,6 +682,7 @@ export function Tunnel({ ink, pulse, asked, travelling, mood }: TunnelProps) {
       }, 250);
       return () => {
         cancelAnimationFrame(raf);
+        offHole();
         ro.disconnect();
         window.clearInterval(inkTimer);
         window.removeEventListener('resize', reprint);
