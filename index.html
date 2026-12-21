@@ -46,8 +46,7 @@
   <style>
     #loader { position: fixed; inset: 0; z-index: 2147483000; background: #f3efe6; }
     #loader canvas { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; animation: loader-in 0.5s 0.3s forwards; }
-    #loader.is-through { background: transparent; }
-    #loader.is-leaving { opacity: 0; transition: opacity 0.25s; }
+    #loader.is-leaving { opacity: 0; transition: opacity 0.3s; }
     @keyframes loader-in { to { opacity: 1; } }
   </style>
   <script type="module" crossorigin src="/assets/index-Bq7a5ZoA.js"></script>
@@ -56,11 +55,10 @@
 <body>
   <div id="root"></div>
   <!--
-    The loader. While the app and its pictures come down the line: a bare sheet of paper, and in the middle the pen
-    draws the sun-eye from the M, in front of you: the sun's circle, the lids, the iris. The colour comes in, the
-    pupil opens, and it's alive: it looks about, blinks, follows your pointer, flinches when you tap. When the first
-    screen is drawn (the app calls __minneboLoaded), the eye rushes up at you and you drop through its pupil, which is a
-    window onto the page. A load that is over before the loader shows never shows it.
+    The loader. While the app and its pictures come down the line: a bare sheet of paper, and in the middle a small eye
+    in ink, drawn on with the pen (the upper lid, the lower, then the pupil). It looks about now and then and blinks,
+    and that is all. When the first screen is drawn (the app calls __minneboLoaded) it fades away. A load that is over
+    before the loader shows never shows it.
   -->
   <div id="loader" role="progressbar" aria-label="Loading"><canvas aria-hidden="true"></canvas></div>
   <script>
@@ -70,168 +68,85 @@
     var ctx = cv.getContext && cv.getContext('2d');
     var still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     var born = performance.now();
-    var done = false, readyAt = 0;
+    var done = false;
     window.__minneboLoaded = function () {
       if (done) return;
       done = true;
-      var age = performance.now() - born;
-      if (age < 300 || !ctx) return box.remove();               // never seen: just go
-      if (age < 800 || still) {                                  // half faded in, or no motion wanted: fade
-        box.classList.add('is-leaving');
-        return setTimeout(function () { box.remove(); }, 260);
-      }
-      readyAt = performance.now();
-      box.classList.add('is-through');
+      if (performance.now() - born < 300 || !ctx) return box.remove();   // never seen: just go
+      box.classList.add('is-leaving');
+      setTimeout(function () { box.remove(); }, 320);
     };
     if (!ctx) return;
 
-    var PAPER = '#f3efe6', LINE = '#09131c', SUN = '#f29a26', IRIS = '#2f6db4', WHITE = '#fbf8f1';
-    var W, H, cx, cy, dpr, E, last = born;
-    var gx = 0, gy = 0, tx = 0, ty = 0, nextLook = born + 2400, pointerAt = 0;
-    var blinkAt = born + 2600, blinkEnd = 0, twice = false, flinch = 0;
+    var PAPER = '#f3efe6', LINE = '#09131c';
+    var A = 17, B = 7;      // the eye: half its width, half its height, in px
+    var W, H, cx, cy, dpr, last = born;
+    var gx = 0, gy = 0, tx = 0, ty = 0, nextLook = born + 2600;
+    var blinkAt = born + 3200, blinkEnd = 0;
 
     function size() {
       dpr = Math.min(2, window.devicePixelRatio || 1);
       W = window.innerWidth; H = window.innerHeight;
       cx = W / 2; cy = H / 2;
       cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
-      E = Math.max(44, Math.min(118, 0.12 * Math.min(W, H)));
     }
 
-    // how far along a stroke is, between two moments (s), eased
     function along(t, a, b) {
       var u = Math.max(0, Math.min(1, (t - a) / (b - a)));
       return u * u * (3 - 2 * u);
     }
 
-    // a lid: the curve from one corner of the eye to the other, drawn up to u
-    function lid(a, b, dir, u, move) {
-      var n = Math.max(2, Math.ceil(28 * u)), i, s, x, y;
-      for (i = 0; i <= n; i++) {
+    // a lid, from one corner of the eye to the other, drawn up to u
+    function lid(b, dir, u) {
+      var n = Math.max(2, Math.ceil(24 * u)), i, s;
+      ctx.moveTo(cx - A, cy);
+      for (i = 1; i <= n; i++) {
         s = u * i / n;
-        x = cx - a + 2 * a * s;
-        y = cy + dir * 4 * b * s * (1 - s);
-        if (i === 0 && move) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        ctx.lineTo(cx - A + 2 * A * s, cy + dir * 4 * b * s * (1 - s));
       }
     }
 
     function frame(now) {
       var t = (now - born) / 1000, dt = Math.min(0.05, (now - last) / 1000);
       last = now;
-      var p = readyAt ? Math.min(1, (now - readyAt) / 1050) : 0;
-      // the drawing: pen first, then colour; a ready page doesn't wait for it to finish
-      var D = (readyAt || still) ? 99 : t;
-      var ring = along(D, 0.35, 0.95), up = along(D, 0.85, 1.25), down = along(D, 0.95, 1.35), iris = along(D, 1.2, 1.55);
-      var fill = along(D, 1.3, 1.65), blue = along(D, 1.45, 1.8), pupil = along(D, 1.6, 1.95);
-      var alive = D > 1.95;
+      var D = still ? 99 : t;
+      var up = along(D, 0.35, 0.85), down = along(D, 0.5, 1.0), pupil = along(D, 0.95, 1.25);
+      var alive = D > 1.3 && !still;
 
-      // the eye's life: a held look, then a dart to another, or to where you are; blinks, single and double
-      if (!still) {
-        if (alive && now > nextLook && now - pointerAt > 1500) {
-          tx = (Math.random() * 2 - 1) * 0.9; ty = (Math.random() * 2 - 1) * 0.8;
-          nextLook = now + 700 + Math.random() * 1800;
-        }
-        if (p) { tx = 0; ty = 0; }
-        var k = 1 - Math.exp(-dt * 16);
-        gx += (tx - gx) * k; gy += (ty - gy) * k;
-        flinch *= Math.exp(-dt * 5);
+      if (alive && now > nextLook) {
+        tx = (Math.random() * 2 - 1) * 0.8; ty = (Math.random() * 2 - 1) * 0.6;
+        if (Math.random() < 0.35) { tx = 0; ty = 0; }
+        nextLook = now + 1200 + Math.random() * 2400;
       }
+      var k = 1 - Math.exp(-dt * 14);
+      gx += (tx - gx) * k; gy += (ty - gy) * k;
       var open = 1;
-      if (alive && !still && !p) {
-        if (now > blinkAt) {
-          blinkEnd = now + 170;
-          blinkAt = twice ? now + 260 : now + 2200 + Math.random() * 3400;
-          twice = !twice && Math.random() < 0.2;
-        }
+      if (alive) {
+        if (now > blinkAt) { blinkEnd = now + 180; blinkAt = now + 3000 + Math.random() * 4000; }
         if (now < blinkEnd) {
-          var w = 1 - (blinkEnd - now) / 170;
+          var w = 1 - (blinkEnd - now) / 180;
           open = w < 0.4 ? 1 - w / 0.4 : (w - 0.4) / 0.6;
         }
       }
+      var b = B * open;
 
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.globalCompositeOperation = 'source-over';
       ctx.fillStyle = PAPER; ctx.fillRect(0, 0, W, H);
-
-      // the plunge: the eye comes up at you until its pupil is the whole page
-      var reach = Math.hypot(W, H) / 2 / (E * 0.34 * 0.4);
-      var sc = p ? Math.exp(Math.pow(p, 2.2) * Math.log(reach * 1.15)) : 1 + (alive && !still ? 0.015 * Math.sin(t * 1.7) : 0);
-      var e = E * sc, a = e * 0.84, b = e * 0.42 * open;
-      // the colour is a second plate, a hair out of register with the ink, and it drifts
-      var mx = still ? 0.8 : 1.1 * Math.sin(t * 0.9), my = still ? -0.6 : 0.8 * Math.cos(t * 0.7);
-
-      // the sun
-      if (fill) {
-        ctx.globalAlpha = fill;
-        ctx.beginPath(); ctx.arc(cx + mx, cy + my, e, 0, 7); ctx.fillStyle = SUN; ctx.fill();
-        ctx.globalAlpha = 1;
+      ctx.strokeStyle = LINE; ctx.fillStyle = LINE;
+      ctx.lineWidth = 1.6; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      if (pupil && b > 1.2) {
+        ctx.save();
+        ctx.beginPath(); lid(b, -1, 1); lid(b, 1, 1); ctx.clip();
+        ctx.beginPath(); ctx.arc(cx + gx * A * 0.45, cy + gy * b * 0.3, 4.2 * pupil, 0, 7); ctx.fill();
+        ctx.restore();
       }
-      var lw = Math.max(2.4, e * 0.035);
-      ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = LINE; ctx.lineWidth = lw;
-      if (ring) { ctx.beginPath(); ctx.arc(cx, cy, e, -Math.PI / 2, -Math.PI / 2 + 6.2832 * ring); ctx.stroke(); }
-
-      // the eye in it
-      var ix = cx + gx * a * 0.42, iy = cy + gy * e * 0.12, ir = e * 0.34;
-      var pr = ir * (0.4 + 0.06 * Math.sin(t * 1.1) - 0.12 * flinch) * pupil;
-      if (b < 0.6 && up >= 1) {
-        ctx.beginPath(); ctx.moveTo(cx - a, cy); ctx.lineTo(cx + a, cy); ctx.stroke();
-      } else {
-        if (fill) {
-          ctx.save();
-          ctx.beginPath(); lid(a, b, -1, 1, true); lid(a, b, 1, 1, false); ctx.closePath();
-          ctx.globalAlpha = fill; ctx.fillStyle = WHITE; ctx.fill(); ctx.globalAlpha = 1;
-          ctx.clip();
-          if (blue) {
-            ctx.globalAlpha = blue;
-            ctx.beginPath(); ctx.arc(ix + mx, iy + my, ir, 0, 7); ctx.fillStyle = IRIS; ctx.fill();
-            ctx.beginPath();
-            for (var i = 0; i < 22; i++) {
-              var ang = i / 22 * 6.2832;
-              ctx.moveTo(ix + Math.cos(ang) * ir * 0.48, iy + Math.sin(ang) * ir * 0.48);
-              ctx.lineTo(ix + Math.cos(ang) * ir * 0.94, iy + Math.sin(ang) * ir * 0.94);
-            }
-            ctx.lineWidth = Math.max(0.8, e * 0.012); ctx.strokeStyle = 'rgba(9,19,28,0.32)'; ctx.stroke();
-            ctx.globalAlpha = 1;
-          }
-          if (pr > 0.3 && !p) {
-            ctx.beginPath(); ctx.arc(ix, iy, pr, 0, 7); ctx.fillStyle = LINE; ctx.fill();
-            ctx.beginPath(); ctx.arc(ix + pr * 0.55, iy - pr * 0.6, pr * 0.28, 0, 7); ctx.fillStyle = WHITE; ctx.fill();
-          }
-          ctx.restore();
-        }
-        ctx.strokeStyle = LINE;
-        if (iris) {
-          ctx.lineWidth = Math.max(1.4, e * 0.026);
-          ctx.beginPath(); ctx.arc(ix, iy, ir, Math.PI, Math.PI + 6.2832 * iris);
-          ctx.save(); ctx.beginPath(); lid(a, b, -1, 1, true); lid(a, b, 1, 1, false); ctx.closePath(); ctx.clip();
-          ctx.beginPath(); ctx.arc(ix, iy, ir, Math.PI, Math.PI + 6.2832 * iris); ctx.stroke();
-          ctx.restore();
-        }
-        ctx.lineWidth = lw;
-        if (up) { ctx.beginPath(); lid(a, b, -1, up, true); ctx.stroke(); }
-        if (down) { ctx.beginPath(); lid(a, b, 1, down, true); ctx.stroke(); }
-        if (p) {
-          // the pupil is a window onto the page underneath
-          var hr = ir * 0.4;
-          ctx.save();
-          ctx.globalCompositeOperation = 'destination-out';
-          ctx.beginPath(); ctx.arc(ix, iy, hr, 0, 7); ctx.fill();
-          ctx.restore();
-          ctx.beginPath(); ctx.arc(ix, iy, hr, 0, 7); ctx.lineWidth = Math.max(1.5, e * 0.02); ctx.stroke();
-        }
-      }
-      if (p >= 1) return box.remove();
-      if (!still || p) requestAnimationFrame(frame);
+      ctx.beginPath();
+      if (b > 0.4) { if (up) lid(b, -1, up); if (down) lid(b, 1, down); }
+      else { ctx.moveTo(cx - A, cy); ctx.lineTo(cx + A, cy); }
+      ctx.stroke();
+      if (!still && !done) requestAnimationFrame(frame);
     }
 
-    window.addEventListener('pointermove', function (e) {
-      pointerAt = performance.now();
-      tx = Math.max(-1, Math.min(1, (e.clientX - cx) / (W / 2)));
-      ty = Math.max(-1, Math.min(1, (e.clientY - cy) / (H / 2)));
-    }, { passive: true });
-    function startle() { if (!readyAt) { flinch = 1; blinkAt = performance.now(); } }
-    window.addEventListener('pointerdown', startle, { passive: true });
-    window.addEventListener('keydown', startle);
     window.addEventListener('resize', function () { size(); if (still) frame(performance.now()); });
     size();
     requestAnimationFrame(frame);
