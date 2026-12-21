@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { MARK_COUNT } from '../lib/marks.ts';
+import { afterFirstScreen, arrived, expecting } from '../lib/ready.ts';
 
 /**
  * The emblem: the studio's mark, an M, set in the middle of the sheet. It is alive. It never cuts from one M to
@@ -361,8 +362,9 @@ export function Stamp({ mode, turns, pulse, away, held = false }: StampProps) {
           loading.delete(i);
           if (!alive) return;
           marks.set(i, { col: upload(col), sdf: upload(sdf), size: sdf.naturalWidth });
+          if (i === 0) arrived('mark');
         },
-        () => loading.delete(i),
+        () => { loading.delete(i); if (i === 0) arrived('mark'); },
       );
     };
     const ready = (k: number) => marks.has(mod(k, COUNT));
@@ -399,10 +401,13 @@ export function Stamp({ mode, turns, pulse, away, held = false }: StampProps) {
     const onSeeked = () => { filmDirty = true; };
     film.addEventListener('canplay', onFilm);
     film.addEventListener('seeked', onSeeked);
-    const filmLater = reduced ? 0 : window.setTimeout(() => {
-      film.src = `${import.meta.env.BASE_URL}m/eye.mp4`;
-      film.load();
-    }, 2600);
+    let filmLater = 0;
+    const filmWait = reduced ? () => {} : afterFirstScreen(() => {
+      filmLater = window.setTimeout(() => {
+        film.src = `${import.meta.env.BASE_URL}m/eye.mp4`;
+        film.load();
+      }, 2600);
+    });
 
     // what it does: looks, glances, blinks, opens its pupil, and now and then rolls
     const ROLL_FROM = 84 / 24;
@@ -530,8 +535,15 @@ export function Stamp({ mode, turns, pulse, away, held = false }: StampProps) {
     let raf = 0;
     // once let go, the first change comes almost at once
     lastMove.current = performance.now() - 3600;
-    ensure(0);
-    const later = window.setTimeout(() => { ensure(1); ensure(2); }, 700);
+    // the first pictures: at once if the first screen shows the M, else once it's there, so they don't hold it up
+    let later = 0;
+    let go = false;
+    const first = () => {
+      go = true;
+      ensure(0);
+      later = window.setTimeout(() => { ensure(1); ensure(2); }, 700);
+    };
+    const firstWait = expecting('mark') ? (first(), () => {}) : afterFirstScreen(first);
 
     const frame = (now: number) => {
       raf = requestAnimationFrame(frame);
@@ -551,7 +563,7 @@ export function Stamp({ mode, turns, pulse, away, held = false }: StampProps) {
       // never into an M that has not arrived yet
       let reach = base;
       while (reach < base + 4 && ready(reach + 1)) reach++;
-      for (let k = base; k <= base + 3; k++) ensure(k);
+      if (go) for (let k = base; k <= base + 3; k++) ensure(k);
       const goal = Math.min(target.current, ready(base) ? reach : p);
       // critically damped: it sets off gently and settles without overshoot
       const w = reduced ? 1.6 : mode === 'think' ? 3.2 : now - lastKey.current < 1500 ? 4.2 : 2.0;
@@ -650,6 +662,8 @@ export function Stamp({ mode, turns, pulse, away, held = false }: StampProps) {
       cancelAnimationFrame(raf);
       window.clearTimeout(later);
       window.clearTimeout(filmLater);
+      firstWait();
+      filmWait();
       window.removeEventListener('pointermove', onPointer);
       window.removeEventListener('pointerdown', onPointer);
       window.removeEventListener('keydown', onKey);

@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { afterFirstScreen } from '../lib/ready.ts';
 import { HISTORY, type Moment } from '../lib/history.ts';
 import { stageRest } from '../lib/stage.ts';
 
@@ -158,18 +159,22 @@ export function Trip({ play, onDone }: TripProps) {
     next.current = load(choose());
   };
 
-  // the first run loads once the page has settled, in the background
+  // the first run loads once the first screen is there and the page has settled, in the background
   useEffect(() => {
     let idle = 0;
+    let t = 0;
     const w = window as unknown as {
       requestIdleCallback?: (f: () => void) => number;
       cancelIdleCallback?: (h: number) => void;
     };
-    const t = window.setTimeout(() => {
-      if (w.requestIdleCallback) idle = w.requestIdleCallback(prepare);
-      else prepare();
-    }, 1100);
+    const wait = afterFirstScreen(() => {
+      t = window.setTimeout(() => {
+        if (w.requestIdleCallback) idle = w.requestIdleCallback(prepare);
+        else prepare();
+      }, 1100);
+    });
     return () => {
+      wait();
       window.clearTimeout(t);
       if (idle && w.cancelIdleCallback) w.cancelIdleCallback(idle);
     };

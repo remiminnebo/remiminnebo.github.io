@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { computeStage, stageView } from '../lib/stage.ts';
+import { afterFirstScreen } from '../lib/ready.ts';
 
 /**
  * The eye in the corner: a filmed eyeball (scripts/build-eye.mjs), sat in the print's bottom right square and masked
@@ -215,10 +216,13 @@ export function Eye({ wink, away }: EyeProps) {
     };
     v.addEventListener('ended', rest);
     v.addEventListener('canplaythrough', onReady);
-    later(() => {
-      v.src = `${import.meta.env.BASE_URL}m/eye.mp4`;
-      v.load();
-    }, 2500);
+    // the film waits until the first screen is there, so it doesn't hold it up on a slow line
+    const filmWait = afterFirstScreen(() =>
+      later(() => {
+        v.src = `${import.meta.env.BASE_URL}m/eye.mp4`;
+        v.load();
+      }, 2500),
+    );
 
     // ---- every frame: quick saccades, and a pupil that is never quite still ----
     let raf = 0;
@@ -239,6 +243,7 @@ export function Eye({ wink, away }: EyeProps) {
 
     return () => {
       cancelAnimationFrame(raf);
+      filmWait();
       for (const t of timers) window.clearTimeout(t);
       window.removeEventListener('pointermove', onPointer);
       window.removeEventListener('pointerdown', onPointer);
