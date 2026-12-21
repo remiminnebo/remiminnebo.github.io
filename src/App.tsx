@@ -23,6 +23,8 @@ import { Confetti } from './components/Confetti.tsx';
 import { arrived, expect } from './lib/ready.ts';
 import { Trip } from './components/Trip.tsx';
 import { moodOf } from './lib/mood.ts';
+import { Hole } from './components/Hole.tsx';
+import { go as goDown } from './lib/hole.ts';
 
 /** The one ink the sky is printed in. Mirrors --ink in global.css. */
 const INK = '#1f5fae';   // a royal blue with a trace of faded cerulean
@@ -103,6 +105,8 @@ function App() {
   const [asked, setAsked] = useState(0);
   const [toast, setToast] = useState<string | null>(null);
   const [showSnake, setShowSnake] = useState(false);
+  // somewhere down the hole behind the sheet (Hole.tsx): the emblem stays home
+  const [deep, setDeep] = useState(false);
   const shareIdRef = useRef<string | null>(null);
   const history = useHistory();
 
@@ -269,12 +273,13 @@ function App() {
         mood={mood}
       />
 
-      <Stamp mode={emblem} turns={told} pulse={pulse} away={tripping} held={!typed} />
+      <Stamp mode={emblem} turns={told} pulse={pulse} away={tripping || deep} held={!typed} />
       <Eye wink={story} away={tripping} />
       <Trip
         play={trip}
         onDone={() => setTripping(false)}
       />
+      <Hole locked={tripping || phase === 'thinking'} onAway={setDeep} />
 
       {/* The panel at the far end of the tunnel. The tunnel fits itself to this box every frame. */}
       <main className={`window ${active ? 'is-active' : ''} ${awake ? '' : 'is-landing'}`} aria-label="minnebo.ai">
@@ -316,6 +321,11 @@ function App() {
             {historyOpen ? 'close' : 'history'}
           </button>
           {toast && <FlashToast message={toast} />}
+          {phase === 'idle' && !historyOpen && (
+            <button className="word" onClick={() => goDown(1)}>
+              deeper
+            </button>
+          )}
           {phase !== 'idle' && !historyOpen && (
             <button
               className="word"
