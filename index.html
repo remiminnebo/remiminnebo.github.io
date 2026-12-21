@@ -45,109 +45,113 @@
   <!-- the loader (below): painted with the page itself, before the app has arrived -->
   <style>
     #loader { position: fixed; inset: 0; z-index: 2147483000; background: #f3efe6; }
-    #loader canvas { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; animation: loader-in 0.5s 0.3s forwards; }
-    #loader.is-leaving { opacity: 0; transition: opacity 0.3s; }
+    #loader canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+    #loader.is-leaving { opacity: 0; transition: opacity 0.45s cubic-bezier(0.4, 0, 0.2, 1); }
+    #loader i { position: absolute; left: 50%; top: 50%; display: flex; gap: 10px; translate: -50% -50%; opacity: 0; animation: loader-in 0.6s 0.7s forwards; }
+    #loader i b { width: 7px; height: 7px; background: #09131c; animation: loader-breathe 1.2s ease-in-out infinite; }
+    #loader i b:nth-child(2) { animation-delay: 0.18s; }
+    #loader i b:nth-child(3) { animation-delay: 0.36s; }
     @keyframes loader-in { to { opacity: 1; } }
+    @keyframes loader-breathe { 0%, 100% { scale: 0.55; opacity: 0.45; } 50% { scale: 1; opacity: 1; } }
+    @media (prefers-reduced-motion: reduce) { #loader i b { animation: none; } }
   </style>
 </head>
 <body>
   <div id="root"></div>
   <!--
-    The loader. While the app and its pictures come down the line: a bare sheet of paper, and in the middle a small eye
-    in ink, drawn on with the pen (the upper lid, the lower, then the pupil). It looks about now and then and blinks,
-    and that is all. When the first screen is drawn (the app calls __minneboLoaded) it fades away. A load that is over
-    before the loader shows never shows it.
+    The loader. The print's key plate, laid down first: the site's own drawing (the facade's grid, the box's walls, the
+    panel's edge) in black ink on the bare stock, at exactly the places the page will draw them, and in the middle of
+    the panel the three small marks the oracle shows while it thinks. When the first screen is drawn (the app calls
+    __minneboLoaded) the loader fades and the blue comes down under lines that never move.
+    The geometry is src/lib/stage.ts's, repeated here so it can paint before the app arrives: keep the two in step.
   -->
-  <div id="loader" role="progressbar" aria-label="Loading"><canvas aria-hidden="true"></canvas></div>
+  <div id="loader" role="progressbar" aria-label="Loading"><canvas aria-hidden="true"></canvas><i aria-hidden="true"><b></b><b></b><b></b></i></div>
   <script>
   (function () {
     var box = document.getElementById('loader');
-    var cv = box.firstChild;
+    var cv = box.firstChild, dots = cv.nextSibling;
     var ctx = cv.getContext && cv.getContext('2d');
-    var still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    var born = performance.now();
     var done = false;
     window.__minneboLoaded = function () {
       if (done) return;
       done = true;
-      if (performance.now() - born < 300 || !ctx) return box.remove();   // never seen: just go
       box.classList.add('is-leaving');
-      setTimeout(function () { box.remove(); }, 320);
+      setTimeout(function () { box.remove(); }, 480);
     };
-    if (!ctx) return;
 
-    var PAPER = '#f3efe6', LINE = '#09131c';
-    var A = 17, B = 7;      // the eye: half its width, half its height, in px
-    var W, H, cx, cy, dpr, last = born;
-    var gx = 0, gy = 0, tx = 0, ty = 0, nextLook = born + 2600;
-    var blinkAt = born + 3200, blinkEnd = 0;
+    var PAPER = '#f3efe6', LINE = '#09131c', W = 3;   // the pen, as in Tunnel.tsx
+    var shared = /[?&]share=/.test(window.location.search);
+    var probe = document.createElement('div'), inset = document.createElement('div');
+    probe.style.cssText = 'position:fixed;left:0;top:0;width:0;height:100svh;visibility:hidden;pointer-events:none';
+    inset.style.cssText = 'position:fixed;left:0;top:0;width:0;height:env(safe-area-inset-top,0px);visibility:hidden;pointer-events:none';
 
-    function size() {
-      dpr = Math.min(2, window.devicePixelRatio || 1);
-      W = window.innerWidth; H = window.innerHeight;
-      cx = W / 2; cy = H / 2;
-      cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+    // stage.ts: measure() and computeStage()
+    function stage() {
+      document.body.appendChild(probe); document.body.appendChild(inset);
+      var root = document.documentElement;
+      var w = root.clientWidth || window.innerWidth, full = root.clientHeight || window.innerHeight;
+      var small = probe.offsetHeight, top = inset.offsetHeight || 0;
+      probe.remove(); inset.remove();
+      var h = (small > 0 ? Math.min(small, full) : window.innerHeight) - top;
+      var phone = w < 600, target = Math.min(w, h) * (phone ? 0.11 : 0.13), tx, ty;
+      if (w <= h) { tx = Math.max(5, Math.round(w / target)); ty = Math.max(5, Math.round(h / (w / tx))); }
+      else { ty = Math.max(5, Math.round(h / target)); tx = Math.max(5, Math.round(w / (h / ty))); }
+      var cx = w / tx, cy = h / ty, depth = Math.min(cx, cy) * (shared ? 0.55 * 0.88 : 0.55);
+      return { w: w, h: h, top: top, tx: tx, ty: ty, cx: cx, cy: cy,
+        m: [cx, top + cy, (tx - 2) * cx, (ty - 2) * cy], d: depth, view: full };
     }
 
-    function along(t, a, b) {
-      var u = Math.max(0, Math.min(1, (t - a) / (b - a)));
-      return u * u * (3 - 2 * u);
-    }
-
-    // a lid, from one corner of the eye to the other, drawn up to u
-    function lid(b, dir, u) {
-      var n = Math.max(2, Math.ceil(24 * u)), i, s;
-      ctx.moveTo(cx - A, cy);
-      for (i = 1; i <= n; i++) {
-        s = u * i / n;
-        ctx.lineTo(cx - A + 2 * A * s, cy + dir * 4 * b * s * (1 - s));
-      }
-    }
-
-    function frame(now) {
-      var t = (now - born) / 1000, dt = Math.min(0.05, (now - last) / 1000);
-      last = now;
-      var D = still ? 99 : t;
-      var up = along(D, 0.35, 0.85), down = along(D, 0.5, 1.0), pupil = along(D, 0.95, 1.25);
-      var alive = D > 1.3 && !still;
-
-      if (alive && now > nextLook) {
-        tx = (Math.random() * 2 - 1) * 0.8; ty = (Math.random() * 2 - 1) * 0.6;
-        if (Math.random() < 0.35) { tx = 0; ty = 0; }
-        nextLook = now + 1200 + Math.random() * 2400;
-      }
-      var k = 1 - Math.exp(-dt * 14);
-      gx += (tx - gx) * k; gy += (ty - gy) * k;
-      var open = 1;
-      if (alive) {
-        if (now > blinkAt) { blinkEnd = now + 180; blinkAt = now + 3000 + Math.random() * 4000; }
-        if (now < blinkEnd) {
-          var w = 1 - (blinkEnd - now) / 180;
-          open = w < 0.4 ? 1 - w / 0.4 : (w - 0.4) / 0.6;
-        }
-      }
-      var b = B * open;
-
+    function draw() {
+      if (!ctx) return;
+      var s = stage(), dpr = Math.min(2, window.devicePixelRatio || 1);
+      var VW = s.w, VH = Math.max(s.view, window.innerHeight);
+      cv.width = Math.round(VW * dpr); cv.height = Math.round(VH * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.fillStyle = PAPER; ctx.fillRect(0, 0, W, H);
-      ctx.strokeStyle = LINE; ctx.fillStyle = LINE;
-      ctx.lineWidth = 1.6; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-      if (pupil && b > 1.2) {
-        ctx.save();
-        ctx.beginPath(); lid(b, -1, 1); lid(b, 1, 1); ctx.clip();
-        ctx.beginPath(); ctx.arc(cx + gx * A * 0.45, cy + gy * b * 0.3, 4.2 * pupil, 0, 7); ctx.fill();
-        ctx.restore();
+      ctx.fillStyle = PAPER; ctx.fillRect(0, 0, VW, VH);
+      ctx.fillStyle = LINE; ctx.strokeStyle = LINE; ctx.lineWidth = W; ctx.lineCap = 'butt';
+      var x0 = 0, y0 = s.top, x1 = s.w, y1 = s.top + s.h;
+      var m0x = s.m[0], m0y = s.m[1], m1x = s.m[0] + s.m[2], m1y = s.m[1] + s.m[3];
+      var r0x = m0x + s.d, r0y = m0y + s.d, r1x = m1x - s.d, r1y = m1y - s.d;
+      var k, t, half = W / 2;
+      // the facade: its grid in the strips round the mouth
+      for (k = 1; k < s.tx; k++) {
+        t = k * s.cx;
+        ctx.fillRect(t - half, y0, W, m0y - y0);
+        ctx.fillRect(t - half, m1y, W, y1 - m1y);
       }
+      for (k = 1; k < s.ty; k++) {
+        t = y0 + k * s.cy;
+        ctx.fillRect(x0, t - half, m0x - x0, W);
+        ctx.fillRect(m1x, t - half, x1 - m1x, W);
+      }
+      // the print's edge, just inside the stage, and the mouth's rule
+      ctx.strokeRect(x0 + half, y0 + half, s.w - W, s.h - W);
+      ctx.strokeRect(m0x, m0y, m1x - m0x, m1y - m0y);
+      // the box's walls: every point on the mouth to its own point on the panel
       ctx.beginPath();
-      if (b > 0.4) { if (up) lid(b, -1, up); if (down) lid(b, 1, down); }
-      else { ctx.moveTo(cx - A, cy); ctx.lineTo(cx + A, cy); }
+      for (k = 0; k <= s.tx - 2; k++) {
+        t = k / (s.tx - 2);
+        ctx.moveTo(m0x + t * (m1x - m0x), m0y); ctx.lineTo(r0x + t * (r1x - r0x), r0y);
+        ctx.moveTo(m0x + t * (m1x - m0x), m1y); ctx.lineTo(r0x + t * (r1x - r0x), r1y);
+      }
+      for (k = 0; k <= s.ty - 2; k++) {
+        t = k / (s.ty - 2);
+        ctx.moveTo(m0x, m0y + t * (m1y - m0y)); ctx.lineTo(r0x, r0y + t * (r1y - r0y));
+        ctx.moveTo(m1x, m0y + t * (m1y - m0y)); ctx.lineTo(r1x, r0y + t * (r1y - r0y));
+      }
       ctx.stroke();
-      if (!still && !done) requestAnimationFrame(frame);
+      // the panel: the bare sheet, its edge in the heavier pen just outside it
+      ctx.fillStyle = PAPER; ctx.fillRect(r0x, r0y, r1x - r0x, r1y - r0y);
+      ctx.lineWidth = W + 1.6;
+      var o = 0.7;
+      ctx.strokeRect(r0x - o, r0y - o, r1x - r0x + 2 * o, r1y - r0y + 2 * o);
+      ctx.fillStyle = PAPER; ctx.fillRect(r0x, r0y, r1x - r0x, r1y - r0y);
+      dots.style.left = (r0x + r1x) / 2 + 'px';
+      dots.style.top = (r0y + r1y) / 2 + 'px';
     }
 
-    window.addEventListener('resize', function () { size(); if (still) frame(performance.now()); });
-    size();
-    requestAnimationFrame(frame);
+    window.addEventListener('resize', function () { if (!done) draw(); });
+    draw();
   })();
   </script>
   <script type="module" src="/src/main.tsx"></script>
