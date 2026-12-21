@@ -127,6 +127,7 @@ export function AnswerView({
           }
         }}
       >
+        <p className="asked">{question}</p>
         <div className="story-stage emblem-stage" />
         {waiting || ready === 0 ? (
           // nothing told yet: the stamp on the stage above riffles through its pictures while the oracle thinks
@@ -145,6 +146,7 @@ export function AnswerView({
 
   return (
     <div className="answer">
+      <p className="asked">{question}</p>
       <div className="emblem-stage emblem-stage-top" />
       <div className="answer-body" tabIndex={0} dangerouslySetInnerHTML={{ __html: renderMarkdown(answer) }} />
       <div className="tray">

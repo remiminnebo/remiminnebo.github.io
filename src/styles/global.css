@@ -491,6 +491,26 @@ button {
   outline: none;
 }
 
+/* the question, kept in sight while it's answered: small and quiet at the head of the sheet, the same through the
+   story and the settled answer */
+.asked {
+  margin: 0;
+  max-width: 46ch;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+  color: var(--text);
+  opacity: 0.6;
+  text-wrap: balance;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.story .asked { padding-right: 64px; }
+.answer .asked { width: 100%; max-width: 62ch; margin: 0 auto var(--s2); }
+
 /* the empty middle of the sheet, left for the emblem */
 .story-stage { flex: 1; min-height: 0; margin: var(--s2) 0; }
 
