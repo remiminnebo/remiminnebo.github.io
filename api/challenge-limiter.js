@@ -1,15 +1,15 @@
 // Advanced Challenge-Response Rate Limiting
-import { createHash, randomBytes, createHmac } from 'crypto';
+import { randomBytes, createHmac } from 'crypto';
 
 // Global rate limiting storage
 const globalRequests = new Map(); // timestamp -> count
-const challengeStore = new Map(); // challengeId -> {created, solved, attempts, fingerprint}
-const fingerprintLimits = new Map(); // fingerprint -> {count, windowStart, challenges}
+const challengeStore = new Map(); // challengeId -> {created, attempts, answer, hmac}
+const clientLimits = new Map(); // visitor -> {count, windowStart, challenges}
 
 // Rate limiting constants
 const GLOBAL_RATE_LIMIT = 1000; // requests per minute globally
 const GLOBAL_WINDOW = 60000; // 1 minute
-const FINGERPRINT_LIMIT = 5; // requests per fingerprint per minute
+const CLIENT_LIMIT = 10; // requests per visitor per minute
 const CHALLENGE_TTL = 300000; // 5 minutes
 const CHALLENGE_MAX_ATTEMPTS = 3;
 const CLEANUP_INTERVAL = 300000; // 5 minutes
@@ -48,7 +48,6 @@ function generateChallenge() {
   // Store challenge with HMAC protection
   const challengeData = {
     created: Date.now(),
-    solved: false,
     attempts: 0,
     answer: answer,
     hmac: createHmac('sha256', CHALLENGE_SECRET).update(`${challengeId}:${answer}`).digest('hex')
@@ -63,21 +62,18 @@ function generateChallenge() {
   };
 }
 
-// Verify challenge solution
-function verifyChallenge(challengeId, providedAnswer, fingerprint) {
+// Verify challenge solution. A solved challenge is used up, and gives its visitor a fresh minute's worth of requests.
+// `unknown` marks one this server instance never issued (or has let go), which is not the visitor's mistake.
+function verifyChallenge(challengeId, providedAnswer, clientId) {
   const challenge = challengeStore.get(challengeId);
   
   if (!challenge) {
-    return { valid: false, error: 'Challenge not found or expired' };
+    return { valid: false, unknown: true, error: 'Challenge not found or expired' };
   }
   
   if (Date.now() - challenge.created > CHALLENGE_TTL) {
     challengeStore.delete(challengeId);
-    return { valid: false, error: 'Challenge expired' };
-  }
-  
-  if (challenge.solved) {
-    return { valid: false, error: 'Challenge already solved' };
+    return { valid: false, unknown: true, error: 'Challenge expired' };
   }
   
   challenge.attempts++;
@@ -100,25 +96,10 @@ function verifyChallenge(challengeId, providedAnswer, fingerprint) {
     return { valid: false, error: 'Incorrect answer', attemptsLeft: CHALLENGE_MAX_ATTEMPTS - challenge.attempts };
   }
   
-  // Mark as solved and grant temporary bypass
-  challenge.solved = true;
-  challenge.fingerprint = fingerprint;
+  challengeStore.delete(challengeId);
+  clientLimits.delete(clientId);
   
   return { valid: true };
-}
-
-// Check if fingerprint has valid challenge bypass
-function hasValidBypass(fingerprint) {
-  const now = Date.now();
-  
-  for (const [challengeId, challenge] of challengeStore.entries()) {
-    if (challenge.solved && 
-        challenge.fingerprint === fingerprint && 
-        now - challenge.created < CHALLENGE_TTL) {
-      return true;
-    }
-  }
-  return false;
 }
 
 // Global rate limiting check
@@ -145,41 +126,41 @@ function checkGlobalRateLimit() {
   return { allowed: true };
 }
 
-// Fingerprint-based rate limiting
-function checkFingerprintRateLimit(fingerprint) {
+// Rate limiting per visitor
+function checkClientRateLimit(clientId) {
   const now = Date.now();
-  const fingerprintData = fingerprintLimits.get(fingerprint) || { 
+  const clientData = clientLimits.get(clientId) || { 
     count: 0, 
     windowStart: now,
     challenges: 0
   };
   
   // Reset window if expired
-  if (now - fingerprintData.windowStart > GLOBAL_WINDOW) {
-    fingerprintData.count = 0;
-    fingerprintData.windowStart = now;
-    fingerprintData.challenges = 0;
+  if (now - clientData.windowStart > GLOBAL_WINDOW) {
+    clientData.count = 0;
+    clientData.windowStart = now;
+    clientData.challenges = 0;
   }
   
-  if (fingerprintData.count >= FINGERPRINT_LIMIT) {
+  if (clientData.count >= CLIENT_LIMIT) {
     return { 
       allowed: false, 
-      needsChallenge: fingerprintData.challenges < 3, // Allow up to 3 challenges per window
-      resetIn: GLOBAL_WINDOW - (now - fingerprintData.windowStart)
+      needsChallenge: clientData.challenges < 3, // Allow up to 3 challenges per window
+      resetIn: GLOBAL_WINDOW - (now - clientData.windowStart)
     };
   }
   
-  fingerprintData.count++;
-  fingerprintLimits.set(fingerprint, fingerprintData);
+  clientData.count++;
+  clientLimits.set(clientId, clientData);
   
   return { allowed: true };
 }
 
-// Request challenge for rate-limited fingerprint
-function requestChallenge(fingerprint) {
-  const fingerprintData = fingerprintLimits.get(fingerprint);
-  if (fingerprintData) {
-    fingerprintData.challenges++;
+// Request challenge for rate-limited visitor
+function requestChallenge(clientId) {
+  const clientData = clientLimits.get(clientId);
+  if (clientData) {
+    clientData.challenges++;
   }
   
   return generateChallenge();
@@ -205,10 +186,10 @@ function cleanup() {
     }
   }
   
-  // Clean old fingerprint data
-  for (const [fingerprint, data] of fingerprintLimits.entries()) {
+  // Clean old visitor data
+  for (const [clientId, data] of clientLimits.entries()) {
     if (now - data.windowStart > GLOBAL_WINDOW * 2) {
-      fingerprintLimits.delete(fingerprint);
+      clientLimits.delete(clientId);
     }
   }
 }
@@ -218,9 +199,8 @@ setInterval(cleanup, CLEANUP_INTERVAL);
 
 export {
   checkGlobalRateLimit,
-  checkFingerprintRateLimit,
+  checkClientRateLimit,
   requestChallenge,
   verifyChallenge,
-  hasValidBypass,
   cleanup
 };

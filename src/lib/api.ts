@@ -19,13 +19,23 @@ export interface Challenge {
   question: string;
 }
 
+/** The longest question the oracle takes, and the longest that can be shared. Mirrors api/chat.ts and api/secure-store.js. */
+export const MAX_QUESTION = 1000;
+
 export class ChallengeRequiredError extends Error {
   challenge: Challenge;
-  constructor(challenge: Challenge) {
+  /** The last sum was answered wrongly; this is a new one. */
+  wrong: boolean;
+  constructor(challenge: Challenge, wrong = false) {
     super('Challenge required');
     this.challenge = challenge;
+    this.wrong = wrong;
   }
 }
+
+/** A question that got no answer, in words fit to show. */
+export class AskError extends Error {}
+const NO_ANSWER = "The oracle can't answer right now. Please try again.";
 
 export async function streamChat(opts: {
   message: string;
@@ -33,6 +43,7 @@ export async function streamChat(opts: {
   length: LengthPref;
   challenge?: { challengeId: string; challengeAnswer: string };
   onChunk: (fullText: string) => void;
+  signal?: AbortSignal;
 }): Promise<string> {
   const body: Record<string, unknown> = { message: opts.message, tone: opts.tone };
   if (opts.length !== 'auto') body.length = opts.length;
@@ -45,23 +56,27 @@ export async function streamChat(opts: {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
+    signal: opts.signal,
   });
 
   if (!response.ok) {
     if (response.status === 429) {
-      let data: { challenge?: Challenge } | null = null;
+      let data: { challenge?: Challenge; wrong?: boolean } | null = null;
       try {
         data = await response.json();
       } catch {
         // non-JSON 429 falls through to the generic error
       }
-      if (data?.challenge) throw new ChallengeRequiredError(data.challenge);
+      if (data?.challenge) throw new ChallengeRequiredError(data.challenge, data.wrong);
+      throw new AskError('Too many questions at once. Wait a minute, then try again.');
     }
-    throw new Error('Connection error. Please try again.');
+    // a 400 is about the question itself, and says what is wrong with it
+    if (response.status === 400) throw new AskError((await response.text()) || NO_ANSWER);
+    throw new AskError(NO_ANSWER);
   }
 
   const reader = response.body?.getReader();
-  if (!reader) throw new Error('Connection error. Please try again.');
+  if (!reader) throw new AskError(NO_ANSWER);
 
   const decoder = new TextDecoder();
   let full = '';
@@ -69,8 +84,10 @@ export async function streamChat(opts: {
     const { done, value } = await reader.read();
     if (done) break;
     full += decoder.decode(value, { stream: true });
-    opts.onChunk(full);
+    // the server's words for a model that said nothing: not an answer
+    if (full !== 'No response generated.') opts.onChunk(full);
   }
+  if (!full.trim() || full === 'No response generated.') throw new AskError(NO_ANSWER);
   return full;
 }
 

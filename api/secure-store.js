@@ -1,10 +1,9 @@
 import { createHmac, randomUUID } from 'crypto';
-import { isTorExitNode, extractRealIP, generateRequestFingerprint, detectTorBrowser } from './tor-detector.js';
-import { checkGlobalRateLimit, checkFingerprintRateLimit, requestChallenge, verifyChallenge, hasValidBypass } from './challenge-limiter.js';
+import { isTorExitNode, extractRealIP, getClientId, detectTorBrowser } from './tor-detector.js';
+import { checkGlobalRateLimit, checkClientRateLimit } from './challenge-limiter.js';
 
 // Secure in-memory storage with cleanup
 const shares = new Map();
-const rateLimits = new Map();
 
 // Environment validation - require 64+ char key for 256-bit entropy
 const SECRET_KEY = process.env.SHARE_SECRET;
@@ -17,27 +16,15 @@ if (/(.{4,8})\1/.test(SECRET_KEY.substring(0, 128))) {
 }
 
 // Security constants
-const MAX_QUESTION_LENGTH = 500;
+const MAX_QUESTION_LENGTH = 1000; // the same as api/chat.ts, so whatever was answered can be shared
 const MAX_ANSWER_LENGTH = 5000;
-const RATE_LIMIT_WINDOW = 60000; // 1 minute
-const RATE_LIMIT_MAX_REQUESTS = 10;
 const CLEANUP_INTERVAL = 3600000; // 1 hour
 const MAX_AGE = 86400000; // 24 hours
 
-// Server-side HTML sanitization
-function sanitizeHtml(text) {
-  if (!text || typeof text !== 'string') return '';
-  
-  return text
-    .replace(/[<>&"']/g, (match) => {
-      const entities = { '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&#39;' };
-      return entities[match] || match;
-    })
-    .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, '') // Remove control characters
-    .replace(/javascript:/gi, '') // Remove javascript: protocol
-    .replace(/data:/gi, '') // Remove data: protocol
-    .replace(/vbscript:/gi, '') // Remove vbscript: protocol
-    .trim();
+// Kept as plain text: every reader escapes it for where it shows it (the page, the preview tags, the card), so
+// escaping here too would show visitors the entities themselves.
+function cleanText(text) {
+  return text.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, '').trim();
 }
 
 // Input validation and sanitization with Unicode protection
@@ -85,33 +72,14 @@ function validateAndSanitizeInput(question, answer) {
   }
   
   // Sanitize input (defense in depth) using normalized versions
-  const sanitizedQuestion = sanitizeHtml(normalizedQuestion.trim());
-  const sanitizedAnswer = sanitizeHtml(normalizedAnswer.trim());
+  const sanitizedQuestion = cleanText(normalizedQuestion);
+  const sanitizedAnswer = cleanText(normalizedAnswer);
   
   if (!sanitizedQuestion || !sanitizedAnswer) {
     throw new Error('Question and answer cannot be empty after sanitization');
   }
   
   return { question: sanitizedQuestion, answer: sanitizedAnswer };
-}
-
-// Rate limiting
-function checkRateLimit(clientId) {
-  const now = Date.now();
-  const clientLimits = rateLimits.get(clientId) || { count: 0, windowStart: now };
-  
-  // Reset window if expired
-  if (now - clientLimits.windowStart > RATE_LIMIT_WINDOW) {
-    clientLimits.count = 0;
-    clientLimits.windowStart = now;
-  }
-  
-  if (clientLimits.count >= RATE_LIMIT_MAX_REQUESTS) {
-    throw new Error('Rate limit exceeded. Please try again later.');
-  }
-  
-  clientLimits.count++;
-  rateLimits.set(clientId, clientLimits);
 }
 
 // HMAC signature functions with full 256-bit security
@@ -149,13 +117,6 @@ function cleanup() {
       shares.delete(id);
     }
   }
-  
-  // Cleanup rate limits
-  for (const [clientId, limits] of rateLimits.entries()) {
-    if (now - limits.windowStart > RATE_LIMIT_WINDOW) {
-      rateLimits.delete(clientId);
-    }
-  }
 }
 
 // Start cleanup interval
@@ -164,13 +125,11 @@ setInterval(cleanup, CLEANUP_INTERVAL);
 // Advanced security checks
 function performSecurityChecks(req) {
   const realIP = extractRealIP(req);
-  const fingerprint = generateRequestFingerprint(req);
   const torDetection = detectTorBrowser(req);
   const isTor = isTorExitNode(realIP);
   
   return {
     realIP,
-    fingerprint,
     isTorExit: isTor,
     torBrowserScore: torDetection.score,
     suspiciousPatterns: isTor || torDetection.score >= 3
@@ -255,41 +214,18 @@ export default async function handler(req, res) {
         });
       }
       
-      // Check fingerprint-based rate limiting
-      const fingerprintCheck = checkFingerprintRateLimit(security.fingerprint);
-      if (!fingerprintCheck.allowed) {
-        // Check if user has valid bypass from solved challenge
-        if (!hasValidBypass(security.fingerprint)) {
-          if (fingerprintCheck.needsChallenge) {
-            const challenge = requestChallenge(security.fingerprint);
-            return res.status(429).json({
-              error: 'Rate limit exceeded. Solve challenge to continue.',
-              challenge: challenge,
-              retryAfter: Math.ceil(fingerprintCheck.resetIn / 1000)
-            });
-          } else {
-            return res.status(429).json({
-              error: 'Rate limit exceeded. Too many failed challenges.',
-              retryAfter: Math.ceil(fingerprintCheck.resetIn / 1000)
-            });
-          }
-        }
+      // Check the visitor's own rate limit
+      const clientId = getClientId(req);
+      const limit = checkClientRateLimit(clientId);
+      if (!limit.allowed) {
+        return res.status(429).json({
+          error: 'Rate limit exceeded. Please try again later.',
+          retryAfter: Math.ceil(limit.resetIn / 1000)
+        });
       }
       
       // Safe extraction prevents prototype pollution
-      const bodyData = safeExtract(req.body, ['question', 'answer', 'challengeId', 'challengeAnswer']);
-      
-      // Handle challenge verification if provided
-      if (bodyData.challengeId && bodyData.challengeAnswer) {
-        const challengeResult = verifyChallenge(bodyData.challengeId, bodyData.challengeAnswer, security.fingerprint);
-        if (!challengeResult.valid) {
-          return res.status(400).json({ 
-            error: challengeResult.error,
-            attemptsLeft: challengeResult.attemptsLeft
-          });
-        }
-        // Challenge solved, continue with normal processing
-      }
+      const bodyData = safeExtract(req.body, ['question', 'answer']);
       
       const { question, answer } = bodyData;
       
@@ -370,7 +306,8 @@ export default async function handler(req, res) {
     } else if (error.message.includes('required') || 
                error.message.includes('must be') || 
                error.message.includes('cannot be') ||
-               error.message.includes('characters') ||
+               error.message.includes('exceeds maximum') ||
+               error.message.includes('too large') ||
                error.message.includes('strings') ||
                error.message.includes('after sanitization')) {
       res.status(400).json({ error: error.message });
