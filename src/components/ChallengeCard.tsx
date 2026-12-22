@@ -3,15 +3,17 @@ import type { Challenge } from '../lib/api.ts';
 interface ChallengeCardProps {
   challenge: Challenge;
   answer: string;
+  /** The sum before this one was answered wrongly. */
+  wrong: boolean;
   onAnswer: (value: string) => void;
   onSubmit: () => void;
 }
 
-export function ChallengeCard({ challenge, answer, onAnswer, onSubmit }: ChallengeCardProps) {
+export function ChallengeCard({ challenge, answer, wrong, onAnswer, onSubmit }: ChallengeCardProps) {
   return (
     <div className="challenge-card">
       <p className="c-title">A toll at the gate.</p>
-      <p className="c-q">Solve to continue: {challenge.question} = ?</p>
+      <p className="c-q">{wrong ? 'Not quite. Try this one: ' : 'Solve to continue: '}{challenge.question} = ?</p>
       <div className="c-row">
         <input
           type="number"

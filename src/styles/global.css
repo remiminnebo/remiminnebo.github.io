@@ -597,6 +597,7 @@ button {
 }
 
 .answer-body strong { font-weight: 700; }
+.answer-body.failed { margin: 0; }
 
 .thinking {
   display: inline-flex;
@@ -761,6 +762,17 @@ button {
 
 .ask-hint.visible { opacity: 1; translate: 0 0; pointer-events: auto; }
 .ask-hint span { margin-left: 6px; opacity: 0.6; }
+
+/* near the longest question the oracle takes: how much of it is used, under the pill */
+.ask-count {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--dim);
+  font-variant-numeric: tabular-nums;
+}
 
 /* ————— what you asked before, on the sheet ————— */
 .past { padding: var(--s4) 0 var(--s3); animation: settle 0.5s var(--ease) both; }

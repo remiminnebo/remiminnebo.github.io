@@ -1,5 +1,5 @@
-import { isTorExitNode, extractRealIP, generateRequestFingerprint, detectTorBrowser } from './tor-detector.js';
-import { checkGlobalRateLimit, checkFingerprintRateLimit, requestChallenge, verifyChallenge, hasValidBypass } from './challenge-limiter.js';
+import { isTorExitNode, extractRealIP, getClientId, detectTorBrowser } from './tor-detector.js';
+import { checkGlobalRateLimit, checkClientRateLimit, requestChallenge, verifyChallenge } from './challenge-limiter.js';
 
 interface RequestBody {
   message: string;
@@ -73,52 +73,6 @@ async function requestGemini(attempt: GeminiAttempt, instructions: string, quest
   } finally {
     clearTimeout(timer);
   }
-}
-
-// Rate limiting storage with cleanup
-const rateLimits = new Map();
-const RATE_LIMIT_WINDOW = 60000; // 1 minute
-const RATE_LIMIT_MAX_REQUESTS = 20; // 20 requests per minute for chat
-const CLEANUP_INTERVAL = 3600000; // 1 hour cleanup
-
-// Cleanup old rate limit entries
-function cleanupRateLimits() {
-  const now = Date.now();
-  for (const [clientId, limits] of rateLimits.entries()) {
-    if (now - limits.windowStart > RATE_LIMIT_WINDOW) {
-      rateLimits.delete(clientId);
-    }
-  }
-}
-
-// Start cleanup interval
-setInterval(cleanupRateLimits, CLEANUP_INTERVAL);
-
-// Get client identifier for rate limiting
-function getClientId(req: any) {
-  return req.headers['x-forwarded-for'] || 
-         req.connection?.remoteAddress || 
-         req.socket?.remoteAddress ||
-         'unknown';
-}
-
-// Rate limiting function
-function checkRateLimit(clientId: string) {
-  const now = Date.now();
-  const clientLimits = rateLimits.get(clientId) || { count: 0, windowStart: now };
-  
-  // Reset window if expired
-  if (now - clientLimits.windowStart > RATE_LIMIT_WINDOW) {
-    clientLimits.count = 0;
-    clientLimits.windowStart = now;
-  }
-  
-  if (clientLimits.count >= RATE_LIMIT_MAX_REQUESTS) {
-    throw new Error('Rate limit exceeded. Please try again later.');
-  }
-  
-  clientLimits.count++;
-  rateLimits.set(clientId, clientLimits);
 }
 
 // Prompt injection protection with Unicode-safe validation
@@ -214,13 +168,11 @@ function getAllowedOrigin(req: any): string {
 // Advanced security checks
 function performSecurityChecks(req: any) {
   const realIP = extractRealIP(req);
-  const fingerprint = generateRequestFingerprint(req);
   const torDetection = detectTorBrowser(req);
   const isTor = isTorExitNode(realIP);
   
   return {
     realIP,
-    fingerprint,
     isTorExit: isTor,
     torBrowserScore: torDetection.score,
     suspiciousPatterns: isTor || torDetection.score >= 3
@@ -259,29 +211,8 @@ export default async function handler(req: any, res: any) {
         return res.status(429).end(`Service overloaded. Retry in ${Math.ceil(globalCheck.resetIn / 1000)}s`);
       }
       
-      // More restrictive for suspicious traffic
-      const limit = security.suspiciousPatterns ? 2 : 5; // Reduce limit for suspicious patterns
-      
       // Debug logging
       console.log(`Request from ${security.realIP}: Tor=${security.isTorExit}, Browser Score=${security.torBrowserScore}, Suspicious=${security.suspiciousPatterns}`);
-      
-      // Check fingerprint-based rate limiting
-      const fingerprintCheck = checkFingerprintRateLimit(security.fingerprint);
-      if (!fingerprintCheck.allowed) {
-        // Check if user has valid bypass from solved challenge
-        if (!hasValidBypass(security.fingerprint)) {
-          if (fingerprintCheck.needsChallenge) {
-            const challenge = requestChallenge(security.fingerprint);
-            return res.status(429).json({
-              error: 'Rate limit exceeded. Solve challenge to continue.',
-              challenge: challenge,
-              retryAfter: Math.ceil(fingerprintCheck.resetIn / 1000)
-            });
-          } else {
-            return res.status(429).end(`Rate limit exceeded. Retry in ${Math.ceil(fingerprintCheck.resetIn / 1000)}s`);
-          }
-        }
-      }
       
       // Safe extraction to prevent prototype pollution
       const body = req.body;
@@ -289,16 +220,26 @@ export default async function handler(req: any, res: any) {
         throw new Error('Invalid request body format');
       }
       
-      // Handle challenge verification if provided
-      if (body.challengeId && body.challengeAnswer) {
-        const challengeResult = verifyChallenge(body.challengeId, body.challengeAnswer, security.fingerprint);
-        if (!challengeResult.valid) {
-          return res.status(400).json({ 
-            error: challengeResult.error,
-            attemptsLeft: challengeResult.attemptsLeft
+      // A sum's answer is looked at before the limit: solving it is what lifts the limit.
+      const clientId = getClientId(req);
+      let wrong = false;
+      if (typeof body.challengeId === 'string' && typeof body.challengeAnswer === 'string' && body.challengeAnswer) {
+        const result = verifyChallenge(body.challengeId, body.challengeAnswer, clientId);
+        // one from another server instance is let through to this one's own count
+        wrong = !result.valid && !result.unknown;
+      }
+      const limit = checkClientRateLimit(clientId);
+      if (wrong || !limit.allowed) {
+        const retryAfter = Math.ceil((limit.resetIn ?? 60000) / 1000);
+        if (limit.allowed || limit.needsChallenge) {
+          return res.status(429).json({
+            error: wrong ? 'Incorrect answer. Solve challenge to continue.' : 'Rate limit exceeded. Solve challenge to continue.',
+            challenge: requestChallenge(clientId),
+            wrong,
+            retryAfter
           });
         }
-        // Challenge solved, continue with normal processing
+        return res.status(429).end(`Rate limit exceeded. Retry in ${retryAfter}s`);
       }
       
       const message = body.hasOwnProperty('message') && 
@@ -462,6 +403,7 @@ Guidelines:
         if (error.message.includes('Rate limit exceeded')) {
           return res.status(429).end('Rate limit exceeded. Please try again later.');
         } else if (error.message.includes('Message too long') || 
+                   error.message.includes('Message too large') ||
                    error.message.includes('Invalid message') ||
                    error.message.includes('empty after sanitization')) {
           return res.status(400).end(error.message);

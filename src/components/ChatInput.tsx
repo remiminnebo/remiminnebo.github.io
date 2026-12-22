@@ -11,9 +11,11 @@ interface ChatInputProps {
   onEscape?: () => void;
   /** Whether the send word shows; by default, once something is typed. */
   ready?: boolean;
+  /** The most characters it takes; a count shows near the end. */
+  max?: number;
 }
 
-export function ChatInput({ value, placeholder, onChange, onSend, action = 'ask', label = 'Ask a question', onEscape, ready }: ChatInputProps) {
+export function ChatInput({ value, placeholder, onChange, onSend, action = 'ask', label = 'Ask a question', onEscape, ready, max }: ChatInputProps) {
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
@@ -29,6 +31,7 @@ export function ChatInput({ value, placeholder, onChange, onSend, action = 'ask'
           ref={inputRef}
           value={value}
           rows={1}
+          maxLength={max}
           placeholder={placeholder}
           aria-label={label}
           onChange={(e) => onChange(e.target.value)}
@@ -42,6 +45,9 @@ export function ChatInput({ value, placeholder, onChange, onSend, action = 'ask'
           }}
         />
       </div>
+      {max !== undefined && value.length >= max * 0.9 && (
+        <span className="ask-count">{`${value.length} / ${max}`}</span>
+      )}
       <button
         className={`word pill ask-hint ${(ready ?? Boolean(value.trim())) ? 'visible' : ''}`}
         onClick={onSend}

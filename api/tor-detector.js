@@ -82,6 +82,15 @@ function extractRealIP(req) {
          'unknown';
 }
 
+// Who a request counts against in the rate limits: its address, never its browser, which strangers share.
+// Vercel sets these headers itself, so a visitor can't make them up.
+function getClientId(req) {
+  const ip = extractRealIP(req);
+  if (/^\d+\.\d+\.\d+\.\d+$/.test(ip)) return ip;
+  const forwarded = String(req.headers['x-real-ip'] || req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+  return forwarded || ip;
+}
+
 // Check if IP is a known Tor exit node
 function isTorExitNode(ip) {
   if (!ip || ip === 'unknown') return false;
@@ -146,6 +155,7 @@ function detectTorBrowser(req) {
 export { 
   isTorExitNode, 
   extractRealIP, 
+  getClientId,
   generateRequestFingerprint, 
   detectTorBrowser,
   updateTorExitNodes 

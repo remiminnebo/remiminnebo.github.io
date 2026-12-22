@@ -1,7 +1,9 @@
 import type React from 'react';
 import { useEffect, useRef, useState } from 'react';
 import {
+  AskError,
   ChallengeRequiredError,
+  MAX_QUESTION,
   createShare,
   fetchShared,
   streamChat,
@@ -13,6 +15,7 @@ import { useHistory, type HistoryItem } from './hooks/useHistory.ts';
 import { Tunnel } from './components/Tunnel.tsx';
 import { ChatInput } from './components/ChatInput.tsx';
 import { AnswerView } from './components/AnswerView.tsx';
+import { FailedView } from './components/FailedView.tsx';
 import { HistoryList } from './components/HistoryPanel.tsx';
 import { FlashToast } from './components/FlashToast.tsx';
 import { ChallengeCard } from './components/ChallengeCard.tsx';
@@ -30,7 +33,7 @@ import { go as goDown } from './lib/hole.ts';
 /** The one ink the sky is printed in. Mirrors --ink in global.css. */
 const INK = '#1f5fae';   // a royal blue with a trace of faded cerulean
 
-type Phase = 'idle' | 'thinking' | 'streaming' | 'done';
+type Phase = 'idle' | 'thinking' | 'streaming' | 'done' | 'failed';
 
 /**
  * The oracle's greeting: one line drawn at random for each visit, always two beats so the M can stand between them.
@@ -88,6 +91,9 @@ function App() {
   const [tripping, setTripping] = useState(false);
   const [challenge, setChallenge] = useState<Challenge | null>(null);
   const [challengeAnswer, setChallengeAnswer] = useState('');
+  const [challengeWrong, setChallengeWrong] = useState(false);
+  // why the last question got no answer, while phase is 'failed'
+  const [failure, setFailure] = useState('');
   const [historyOpen, setHistoryOpen] = useState(false);
   // The first screen is only the box, the sheet and the living M. The visitor's first key or tap wakes the page:
   // the greeting parts round the M and the field appears, already holding the key they pressed. A shared link
@@ -111,6 +117,8 @@ function App() {
   // something was typed down the hole: the field takes the caret once the sheet is home
   const typedAway = useRef(false);
   const shareIdRef = useRef<string | null>(null);
+  // the question being answered: let go when another takes its place or the page starts over
+  const asking = useRef<AbortController | null>(null);
   const history = useHistory();
 
   // mounted: one of the things the loader waits for
@@ -225,6 +233,9 @@ function App() {
     if (window.matchMedia('(pointer: coarse)').matches) (document.activeElement as HTMLElement | null)?.blur?.();
     setAsked((n) => n + 1);
     shareIdRef.current = null;
+    asking.current?.abort();
+    const mine = new AbortController();
+    asking.current = mine;
     // the moment the question is cast, history goes by: the cut-show is the oracle thinking
     startTrip();
     try {
@@ -236,28 +247,37 @@ function App() {
           challenge && challengeAnswer
             ? { challengeId: challenge.challengeId, challengeAnswer }
             : undefined,
+        signal: mine.signal,
         onChunk: (full) => {
+          if (mine.signal.aborted) return;
           setPhase('streaming');
           setAnswer(full);
         },
       });
+      if (mine.signal.aborted) return;
       setChallenge(null);
       setChallengeAnswer('');
       setPhase('done');
       history.add(message, result);
       updateMetaTags(message, result, shareIdRef.current);
     } catch (error) {
+      if (mine.signal.aborted) return;
       if (error instanceof ChallengeRequiredError) {
         setChallenge(error.challenge);
+        setChallengeAnswer('');
+        setChallengeWrong(error.wrong);
         setPhase('idle');
         return;
       }
-      setAnswer(error instanceof Error && error.message ? error.message : 'Connection error. Please try again.');
-      setPhase('done');
+      setChallenge(null);
+      setAnswer('');
+      setFailure(error instanceof AskError ? error.message : 'The connection was lost. Please try again.');
+      setPhase('failed');
     }
   };
 
   const selectFromHistory = (item: HistoryItem) => {
+    asking.current?.abort();
     setQuestion(item.question);
     setAnswer(item.answer);
     setPhase('done');
@@ -276,7 +296,7 @@ function App() {
   const active = phase !== 'idle' || Boolean(challenge) || historyOpen;
   const mood = phase === 'done' && !historyOpen ? moodOf(answer) : null;
   // the emblem: at home in its corner while the page waits, turning fast while the oracle thinks, then telling
-  const emblem = historyOpen || phase === 'idle' ? 'home' : phase === 'thinking' ? 'think' : 'tell';
+  const emblem = historyOpen || phase === 'idle' || phase === 'failed' ? 'home' : phase === 'thinking' ? 'think' : 'tell';
   const past = historyOpen ? history.sorted(input) : [];
 
   return (
@@ -316,7 +336,7 @@ function App() {
         onAway={setDeep}
         onType={(key) => {
           if (!awake) return; // the landing's own listener wakes the page with this key
-          setInput((v) => (key === 'Backspace' ? v.slice(0, -1) : v + key));
+          setInput((v) => (key === 'Backspace' ? v.slice(0, -1) : (v + key).slice(0, MAX_QUESTION)));
           setTyped(true);
           setPulse((p) => p + 1);
           typedAway.current = true;
@@ -372,6 +392,7 @@ function App() {
             <button
               className="word"
               onClick={() => {
+                asking.current?.abort();
                 setPhase('idle');
                 setTripping(false);
                 setQuestion('');
@@ -411,9 +432,14 @@ function App() {
             <ChallengeCard
               challenge={challenge}
               answer={challengeAnswer}
+              wrong={challengeWrong}
               onAnswer={setChallengeAnswer}
               onSubmit={() => handleSend(question, { tone: voice })}
             />
+          )}
+
+          {!historyOpen && phase === 'failed' && (
+            <FailedView question={question} reason={failure} onRetry={() => handleSend(question, { tone: voice })} />
           )}
 
           {!historyOpen && (phase === 'thinking' || (answer && phase !== 'idle')) && (
@@ -446,6 +472,7 @@ function App() {
             }
             label={historyOpen ? 'Search what you asked' : 'Ask a question'}
             action={historyOpen ? 'open' : 'ask'}
+            max={historyOpen ? undefined : MAX_QUESTION}
             ready={historyOpen ? Boolean(input.trim()) && past.length > 0 : undefined}
             onChange={(value) => {
               setInput(value);
